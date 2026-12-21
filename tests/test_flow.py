@@ -175,6 +175,28 @@ def test_ends_before_the_deadline():
   assert seen["done"] and time.monotonic() - begin < 70
 
 
+@pytest.mark.parametrize("cost, checked", [("1", False), ("1.4", True)])
+def test_running_out_of_money_still_ends_with_a_summary(cost, checked):
+  """The engineer never finishes in its stage; the reserve buys a hand-in."""
+  state = {"n": 0}
+
+  def script(view):
+    if view["role"] == "checker":
+      return CLEAN[1] if "blind findings" in view["last"] else CLEAN[0]
+    state["n"] += 1
+    if state["n"] == 1:
+      return {**say("", DECLARE, items(), write("load=12\ncost=1\n")), "tokens": 200_000}
+    if state["n"] <= 3:
+      return {**say("", ("bash", {"command": f"echo {state['n']}"})), "tokens": 200_000}
+    state["asked"] = "almost over" in view["raw"]
+    return say("", finish("Late but complete."))
+
+  seen = play(script, env={"SG_MAX_COST": cost, "SG_IMPROVE": "0"})
+  assert state["asked"] and seen["done"].startswith("Late but complete.")
+  assert content(seen) == "load=12\ncost=1\n"
+  assert any(v["role"] == "checker" for v in seen["views"]) == checked
+
+
 def test_refused_request_reports_error():
   seen = play(lambda v: {"status": 400, "body": {"error": {"message": "bad field"}}})
   assert seen["done"] is None and "bad field" in seen["error"]

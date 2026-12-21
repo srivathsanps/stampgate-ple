@@ -461,16 +461,20 @@ class Job:
       await engineer.run(self.engineer_tool, ENGINEER_END)
       if CHECKER and not self.small and office.paths and self.left(CHECKER_END) > 0.05:
         await self.check()
-        if self.defects:
-          comments = "\n".join(
-              f"{n}. [{d.get('kind') or 'hard'}] {d.get('where')}: found"
-              f" {d.get('found')}; expected {d.get('expected')}. Source:"
-              f" {d.get('source')}. {d.get('fix') or ''}"
-              for n, d in enumerate(self.defects, 1)
-          )
-          self.refusals = 0
-          engineer.say(prompts.COMMENTS.format(comments=comments))
-          await engineer.run(self.engineer_tool, RESPONSE_END)
+      if self.defects:
+        self.refusals = 0
+        comments = "\n".join(
+            f"{n}. [{d.get('kind') or 'hard'}] {d.get('where')}: found"
+            f" {d.get('found')}; expected {d.get('expected')}. Source:"
+            f" {d.get('source')}. {d.get('fix') or ''}"
+            for n, d in enumerate(self.defects, 1)
+        )
+        engineer.say(prompts.COMMENTS.format(comments=comments))
+      elif not self.summary:
+        # The stage ran out before `finish`: the reserve pays for a clean end.
+        engineer.say(prompts.LAST_CALL)
+      if self.defects or not self.summary:
+        await engineer.run(self.engineer_tool, RESPONSE_END)
       await self.improve(engineer)
     except llm.ModelError as exc:
       await session.log(f"model error, closing with what is on disk: {exc}")

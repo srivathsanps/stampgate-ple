@@ -53,7 +53,7 @@ def failures(path, title, subtitle, name, accent):
   for y, (group, (count, lost)) in enumerate(order):
     ax.barh(y, lost, height=0.42, color=SERIES[0] if accent in group else QUIET)
     ax.text(lost + 0.07, y, f"{lost:.1f}", va="center", weight="semibold")
-  ax.set_yticks(range(len(order)), [f"{g}  ({c} tasks)" for g, (c, _) in order])
+  ax.set_yticks(range(len(order)), [f"{g}  ({c} task{'s' * (c > 1)})" for g, (c, _) in order])
   ax.tick_params(length=0)
   ax.set_xlabel(f"Points lost (of {len(rows)} possible)")
   ax.xaxis.grid(True, color=GRID, linewidth=1)
@@ -118,7 +118,7 @@ if __name__ == "__main__":
   what, args = sys.argv[1], sys.argv[2:]
   if what == "baseline":
     failures(ROOT / "docs" / "baseline_failures.csv",
-             "Most lost points come from runs that had approved themselves",
+             "Over half of the lost points come from runs that had approved themselves",
              "Organisers' published baseline (Pi on Claude Opus 5.5), 29 dev tasks, mean 0.49."
              " Blue: the agent's own validator had passed.",
              "baseline_failures.png", "Own validator passed")
