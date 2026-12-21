@@ -11,6 +11,8 @@ import docx
 import openpyxl
 import pytest
 
+from sim import make_png
+
 PROBE = pathlib.Path(__file__).resolve().parent.parent / "sg" / "probe.py"
 
 
@@ -93,3 +95,11 @@ def test_inventory_marks_revisions(tmp_path):
     (tmp_path / n).write_text("x")
   text = probe("inventory", tmp_path)
   assert text.count("several revisions exist") == 2 and "maybe superseded" in text
+
+
+def test_render_crops_a_region(tmp_path):
+  image = pytest.importorskip("PIL.Image")
+  (tmp_path / "plan.png").write_bytes(make_png(80, 60))
+  probe("render", tmp_path / "plan.png", 1, 110, 0.5, 0, 1, 0.5, tmp_path / "out.png")
+  out = image.open(tmp_path / "out.png")
+  assert out.size == (40, 30) and out.getpixel((5, 5)) == (220, 220, 220)

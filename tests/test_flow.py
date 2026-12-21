@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from sim import play, say
+from sim import make_png, play, say
 
 WIRES = ["gemini", "anthropic", "chat"]
 CHECK = 'grep -q "^load=12$" $OUT/a.txt'
@@ -228,8 +228,7 @@ def test_mcp_tools_are_found_and_called():
 @pytest.mark.parametrize("wire", WIRES)
 def test_images_and_their_fallback(wire):
   """A PNG reaches the model; an endpoint that refuses it gets another form."""
-  png = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360"
-                      "f8cf500f0003860180e5c4e4d20000000049454e44ae426082")
+  png = make_png(8, 6)
   state = {"refused": 0}
 
   def setup(box):

@@ -16,10 +16,12 @@ import json
 import os
 import pathlib
 import shutil
+import struct
 import subprocess
 import sys
 import threading
 import uuid
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import websockets
@@ -46,7 +48,10 @@ BASH = find_bash()
 class Box:
   """A throwaway 'task container': a folder, a bash, a python3."""
 
+  made: list["Box"] = []
+
   def __init__(self):
+    self.made.append(self)
     self.id = uuid.uuid4().hex[:10]
     self.root = f"/tmp/sgtest_{self.id}"
     self.bin = f"{self.root}/bin"
@@ -319,6 +324,19 @@ class Brain:
     out.append({"choices": [], "usage": {"prompt_tokens": size, "completion_tokens": 10,
                                          "prompt_tokens_details": {"cached_tokens": size // 2}}})
     return [f"data: {json.dumps(e)}\n\n" for e in out] + ["data: [DONE]\n\n"]
+
+
+def make_png(width: int, height: int) -> bytes:
+  """A valid grey PNG whose left half is darker."""
+
+  def chunk(kind, data):
+    crc = zlib.crc32(kind + data)
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", crc)
+
+  row = b"\0" + bytes([40] * (width // 2) + [220] * (width - width // 2))
+  head = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
+  return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head)
+          + chunk(b"IDAT", zlib.compress(row * height)) + chunk(b"IEND", b""))
 
 
 def free_port() -> int:
