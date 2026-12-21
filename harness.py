@@ -1,0 +1,527 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Stampgate: engineer, blind checker, stamp.
+
+  engineer   works the job and registers every requirement with an executable
+             check that the harness, not the model, runs
+  gate       `finish` is refused while a deliverable is missing or broken, or a
+             check fails
+  checker    a fresh context that first derives the governing facts from the
+             sources without access to the deliverables, then compares
+  ratchet    each compliant version is saved; optimisation starts only from a
+             compliant version and can never leave the client with a worse one
+
+Settings (submission.yaml `env`), all optional: SG_GATE, SG_CHECKER,
+SG_RATCHET (1/0, for ablations), SG_IMPROVE (rounds), SG_MAX_COST (US$),
+SG_COMPACT_TOKENS, SG_MAX_OUTPUT, SG_EFFORT, SG_THINKING_LEVEL, SG_LOG_ALL,
+SG_MAX_MINUTES (shorter than the task's own limit).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import posixpath
+import re
+import time
+from typing import Any
+
+import taskbridge
+
+from sg import llm
+from sg import office as office_lib
+from sg import prompts
+from sg import tools
+
+GATE = office_lib.flag("SG_GATE")
+CHECKER = office_lib.flag("SG_CHECKER")
+RATCHET = office_lib.flag("SG_RATCHET")
+IMPROVE = int(office_lib.number("SG_IMPROVE", 1))
+MAX_COST = office_lib.number("SG_MAX_COST", 45)
+# The evaluator keeps its own transcript; ours stays free of task content.
+LOG_ALL = office_lib.flag("SG_LOG_ALL", "0")
+MAX_REFUSALS = 4
+CHECKER_TURNS = 45
+# Share of the whole time and money after which each stage must be over.
+ENGINEER_END, CHECKER_END, RESPONSE_END = 0.66, 0.80, 0.96
+SERIAL = {"bash", "write", "edit", "require", "deliverables", "verify", "finish",
+          "app_call", "blind_findings", "verdict"}
+
+
+def max_output(model: str) -> int:
+  """Output limit of one reply; Gemini counts its thinking in it."""
+  return int(office_lib.number("SG_MAX_OUTPUT", 60000 if "gemini" in model else 32000))
+
+
+def compact_at(model: str) -> int:
+  default = 90_000 if "gpt-oss" in model else (
+      140_000 if re.search(r"glm|gemma|llama", model) else 240_000
+  )
+  return int(office_lib.number("SG_COMPACT_TOKENS", default))
+
+
+class Agent:
+  """One role's conversation: asks the model, runs its tools, minds the budget."""
+
+  def __init__(self, job: "Job", name: str, system: str, first: str, schema: list[Any]):
+    self.job, self.name, self.system, self.schema = job, name, system, schema
+    self.turns: list[dict[str, Any]] = [{"role": "user", "parts": [{"text": first}]}]
+    self.finished = False
+    self.tool_turns = 0
+    self.repeats: dict[str, int] = {}
+
+  def say(self, text: str) -> None:
+    last = self.turns[-1]
+    if last["role"] == "user":
+      last["parts"].append({"text": text})
+    else:
+      self.turns.append({"role": "user", "parts": [{"text": text}]})
+
+  async def run(self, handler: Any, end: float, max_turns: int = 400) -> None:
+    """Works until `handler` sets `finished`, or time, money or turns run out.
+
+    Args:
+      handler: Async callable `handler(agent, call)` returning a tool result.
+      end: Share of the task's time and money at which this stage is over.
+      max_turns: Most model replies in this stage.
+    """
+    job, idle, warned, grace = self.job, 0, False, 3
+    self.finished = False
+    for _ in range(max_turns):
+      left = job.left(end)
+      if left <= 0:
+        return
+      if left < 0.12 and not warned:
+        warned = True
+        self.say(prompts.LAST_CALL)
+      elif warned:
+        grace -= 1
+        if grace < 0 and left < 0.05:
+          return
+      try:
+        reply = await job.model.ask(
+            self.system, self.turns, self.schema, max_output(job.model.name),
+            job.seconds_left(min(end + 0.03, 0.985)),
+        )
+      except llm.OutOfTime:
+        return
+      except llm.ContextFull:
+        self.shrink()
+        await self.compact()
+        continue
+      self.turns.append(reply.turn(job.model.wire))
+      if reply.text and LOG_ALL:
+        await job.session.log(f"[{self.name}] {reply.text[:1500]}")
+      if reply.calls:
+        idle = 0
+        await self.act(reply.calls, handler)
+        if self.finished:
+          return
+      else:
+        idle += 1
+        if idle > 4:
+          return
+        self.nudge(reply)
+      if reply.usage.input + reply.usage.output > compact_at(job.model.name):
+        await self.compact()
+
+  def nudge(self, reply: llm.Reply) -> None:
+    if reply.finish == "length":
+      self.say("[harness] Your reply hit the output limit. Continue in smaller"
+               " steps: write long files in parts or generate them with code.")
+    elif reply.finish in ("malformed", "blocked"):
+      self.say("[harness] That reply did not come through. Continue with one"
+               " well-formed tool call.")
+    else:
+      self.say(prompts.NOT_FINISHED.format(state=self.job.state_line()))
+
+  async def act(self, calls: list[llm.Call], handler: Any) -> None:
+    """Runs one reply's tool calls; reading runs together, the rest in order."""
+
+    async def one(call: llm.Call) -> dict[str, Any]:
+      detail = json.dumps(call.args)[:700] if LOG_ALL else ""
+      await self.job.session.log(f"[{self.name}] {call.name} {detail}".rstrip())
+      if call.error:
+        return {"text": f"error: {call.error}"}
+      try:
+        result = await handler(self, call)
+      except taskbridge.TaskError as exc:
+        result = {"text": f"error: {exc}"}
+      except (KeyError, TypeError, ValueError, UnicodeDecodeError) as exc:
+        result = {"text": f"error: {type(exc).__name__}: {exc}"}
+      return result if isinstance(result, dict) else {"text": str(result)}
+
+    if any(c.name in SERIAL for c in calls):
+      done = [await one(c) for c in calls]
+    else:
+      done = list(await asyncio.gather(*(one(c) for c in calls)))
+    self.tool_turns += 1
+    results = []
+    for call, result in zip(calls, done):
+      key = json.dumps([call.name, call.args, result["text"][:2000]], sort_keys=True)
+      self.repeats[key] = self.repeats.get(key, 0) + 1
+      if self.repeats[key] == 3:
+        result["text"] += ("\n[harness] Third identical call with an identical"
+                           " result. Change the approach.")
+      results.append({"id": call.id, "name": call.name, **result})
+    results[-1]["text"] += await self.job.footer(self)
+    self.turns.append({"role": "tool", "results": results})
+
+  def shrink(self) -> None:
+    """Empties old tool results so that a request for notes fits again."""
+    tool_turns = [t for t in self.turns if t["role"] == "tool"]
+    for t in tool_turns[:-4]:
+      for r in t["results"]:
+        r["text"], r["images"] = r["text"][:300] + " [cut]", []
+    for t in tool_turns[-4:]:
+      for r in t["results"]:
+        r["text"] = office_lib.clip(r["text"], 4000)
+        r["images"] = []
+
+  async def compact(self) -> None:
+    """Replaces the conversation by the model's own notes and the ledger."""
+    job = self.job
+    if self.turns[-1]["role"] == "assistant":
+      self.say("[harness] Go on.")
+    asked = [*self.turns, {"role": "user", "parts": [{"text": prompts.NOTES}]}]
+    try:
+      reply = await job.model.ask(
+          self.system, asked, self.schema, max_output(job.model.name),
+          job.seconds_left(0.985),
+      )
+      notes = reply.text or "(no notes)"
+    except (llm.ModelError, llm.OutOfTime) as exc:
+      notes = f"(notes could not be made: {exc})"
+    first = dict(self.turns[0], parts=self.turns[0]["parts"][:1])
+    ledger = job.office.ledger.table() if self.name == "engineer" else "(not yours)"
+    text = prompts.RESUME.format(
+        notes=notes,
+        home=office_lib.HOME,
+        ledger=ledger,
+        paths=", ".join(job.office.paths) or "(none)",
+    )
+    first["parts"] = [*first["parts"], {"text": text}]
+    self.turns = [first]
+    await job.session.log(f"[{self.name}] conversation compacted")
+
+
+class Job:
+  """One task from brief to stamped deliverables."""
+
+  def __init__(self, session: taskbridge.Session):
+    self.session = session
+    self.office = office_lib.Office(session)
+    self.apps = office_lib.Apps(session)
+    self.model = llm.Model(on_usage=self.report, log=session.log)
+    self.start = time.monotonic()
+    limit = office_lib.number("SG_MAX_MINUTES", 0) * 60
+    given = session.time_left() or 21600
+    self.total = max((min(given, limit) if limit else given) - 45, 20)
+    self.summary = ""
+    self.refusals = 0
+    self.blind: list[Any] | None = None
+    self.defects: list[Any] = []
+    self.exists = False
+    self.small = False
+    self.notes: list[str] = []
+
+  async def report(self, model: str, usage: llm.Usage) -> None:
+    await self.session.usage(model, usage.input, usage.output, usage.cached)
+
+  # ------------------------------------------------------------------ budget
+
+  def used(self) -> float:
+    """The larger of the shares of time and of money spent so far."""
+    clock = (time.monotonic() - self.start) / self.total
+    money = self.model.cost() / MAX_COST if MAX_COST > 0 else 0
+    return max(clock, money)
+
+  def left(self, end: float) -> float:
+    return end - self.used()
+
+  def seconds_left(self, end: float) -> float:
+    return max(end * self.total - (time.monotonic() - self.start), 1)
+
+  async def footer(self, agent: Agent) -> str:
+    minutes = max(self.total - (time.monotonic() - self.start), 0) / 60
+    text = f"\n[{minutes:.0f} min left]"
+    if agent.name != "engineer" or self.exists:
+      return text
+    n = agent.tool_turns
+    if not self.office.paths:
+      if n % 12 == 0:
+        text += prompts.NO_PATHS
+    elif n % 8 == 0 or self.used() > 0.25:
+      self.exists = await self.office.any_on_disk()
+      if not self.exists and (n >= 40 or self.used() > 0.25) and n % 8 == 0:
+        text += prompts.FLOOR.format(spent=f"{self.used():.0%}")
+    return text
+
+  def state_line(self) -> str:
+    if not self.office.paths:
+      return " No deliverable has been declared."
+    return " Declared deliverables: " + ", ".join(self.office.paths) + "."
+
+  # ------------------------------------------------------------------- tools
+
+  async def common(self, call: llm.Call) -> dict[str, Any] | str:
+    a, office = call.args, self.office
+    if call.name == "bash":
+      return await office.bash(a["command"], a.get("timeout_sec"))
+    if call.name == "read":
+      return await office.read(a["path"], a.get("start"), a.get("count"))
+    if call.name == "view":
+      return await office.view(a["path"], a.get("page"), a.get("region"), a.get("dpi"))
+    if call.name == "app_find":
+      return self.apps.find(str(a["query"]))
+    if call.name == "app_call":
+      return await self.apps.call(str(a["name"]), a.get("arguments"))
+    return f"error: there is no tool {call.name!r}"
+
+  async def engineer_tool(self, agent: Agent, call: llm.Call) -> dict[str, Any] | str:
+    a, office = call.args, self.office
+    if call.name == "write":
+      path = office.full(a["path"])
+      size = await self.session.write_file(path, str(a["content"]), bool(a.get("append")))
+      return f"wrote {path} ({size} bytes)"
+    if call.name == "edit":
+      return await office.edit(
+          a["path"], str(a["old_text"]), str(a["new_text"]), bool(a.get("all"))
+      )
+    if call.name == "deliverables":
+      return await office.declare(a["paths"] if isinstance(a["paths"], list) else [a["paths"]])
+    if call.name == "require":
+      problems = office.ledger.upsert(a["items"] if isinstance(a["items"], list) else [])
+      await office.ledger.save()
+      text = f"{len(office.ledger.items)} requirements registered."
+      return text + ("\n" + "\n".join(problems) if problems else "")
+    if call.name == "verify":
+      return await self.verify(bool(a.get("show_all")))
+    if call.name == "finish":
+      return await self.finish(agent, str(a["summary"]))
+    return await self.common(call)
+
+  async def problems(self) -> tuple[list[str], list[str]]:
+    """Runs the gate; returns (what must be fixed, what to look at once)."""
+    office = self.office
+    fails, risks = await office.structure()
+    await office.ledger.verify(office.out)
+    for i in office.ledger.failures():
+      if i.status == "vacuous":
+        fails.append(
+            f"{i.id}: its check also passes on an empty folder, so it proves"
+            " nothing. Make it read the deliverable through $OUT."
+        )
+      elif i.kind == "soft":
+        risks.append(f"{i.id} (soft) fails: {i.text}. {i.output[-300:]}")
+      else:
+        fails.append(f"{i.id} fails: {i.text} [{i.source}]. {i.output[-400:]}")
+    for i in office.ledger.open_hard():
+      fails.append(f"{i.id} has neither a check nor a reason in `waived`: {i.text}")
+    return fails, risks
+
+  async def verify(self, show_all: bool) -> str:
+    fails, risks = await self.problems()
+    ledger = self.office.ledger
+    good = sum(i.status == "pass" for i in ledger.items.values())
+    text = f"{good} of {len(ledger.items)} requirements pass."
+    objective = ledger.objective()
+    if objective and objective.number is not None:
+      text += f" Objective {objective.id} = {objective.number:g}."
+    if fails:
+      text += "\nMUST FIX\n- " + "\n- ".join(fails[:40])
+    if risks:
+      text += "\nLOOK AT\n- " + "\n- ".join(risks[:20])
+    if show_all:
+      text += "\n" + ledger.table()
+    await ledger.save()
+    return office_lib.clip(text, 16_000)
+
+  async def finish(self, agent: Agent, summary: str) -> str:
+    office = self.office
+    self.summary = self.session.final_message = summary
+    if not GATE:
+      agent.finished = True
+      return "accepted"
+    fails, risks = await self.problems()
+    if not office.paths:
+      fails.insert(0, "no deliverable is declared; call `deliverables`")
+    elif len(office.ledger.items) < 3 and not self.small:
+      fails.append("the ledger is nearly empty; register the brief's requirements")
+    fresh = [r for r in risks if r not in office.warned]
+    office.warned.update(fresh)
+    if (fails or fresh) and self.refusals < MAX_REFUSALS and self.left(0.95) > 0.02:
+      self.refusals += 1
+      text = "NOT ACCEPTED YET."
+      if fails:
+        text += "\nMUST FIX\n- " + "\n- ".join(fails[:40])
+      if fresh:
+        text += ("\nLOOK AT (fix, or call finish again if it is intended)\n- "
+                 + "\n- ".join(fresh[:20]))
+      return office_lib.clip(text, 16_000)
+    self.notes = fails
+    if RATCHET:
+      saved = await office.save()
+      if saved:
+        if not office.best:
+          office.best = saved
+        elif (await office.score(saved)).key() <= (await office.score(office.best)).key():
+          office.best = saved
+    agent.finished = True
+    return "accepted"
+
+  async def checker_tool(self, agent: Agent, call: llm.Call) -> dict[str, Any] | str:
+    if call.name == "blind_findings":
+      rows = call.args.get("findings")
+      if not isinstance(rows, list) or not rows:
+        return "error: findings must be a non-empty list"
+      self.blind = rows
+      listing = "\n".join(self.office.paths)
+      chosen = "\n".join(
+          f"- {i.id}: {i.text} [{i.source}] Other reading: {i.value or 'not stated'}"
+          for i in self.office.ledger.assumptions()
+      )
+      return prompts.COMPARE.format(
+          listing=listing, summary=self.summary, assumptions=chosen or "(none stated)"
+      )
+    if call.name == "verdict":
+      if self.blind is None:
+        return "error: submit blind_findings first"
+      rows = call.args.get("defects")
+      self.defects = [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+      agent.finished = True
+      return "received"
+    if self.blind is None and self.peeks(call.args):
+      return ("error: stage 1 is blind. This call reaches the engineer's files."
+              " Work from the project sources and submit blind_findings first.")
+    return await self.common(call)
+
+  def peeks(self, args: dict[str, Any]) -> bool:
+    text = json.dumps(args, ensure_ascii=False)
+    hidden = {f"{office_lib.HOME}/work", f"{office_lib.HOME}/snap", f"{office_lib.HOME}/ledger"}
+    for p in self.office.paths:
+      hidden |= {p, posixpath.basename(p)}
+    return any(h in text for h in hidden)
+
+  # ------------------------------------------------------------------ stages
+
+  async def check(self) -> None:
+    """The independent check; leaves its defects in `self.defects`."""
+    office = self.office
+    saved = await office.save()
+    before = await office.digests()
+    has_apps = bool(self.apps.tools)
+    system = prompts.CHECKER.format(
+        workdir=self.session.workdir,
+        minutes=int(self.seconds_left(CHECKER_END) / 60),
+        turns=CHECKER_TURNS,
+        scratch=f"{office_lib.HOME}/check",
+        names=", ".join(posixpath.basename(p) for p in office.paths),
+        apps=prompts.APPS.format(servers=self.apps.summary()) if has_apps else "",
+    )
+    first = prompts.BRIEF.split("\n\nStart by")[0].format(
+        instruction=self.session.instruction, inventory=self.listing
+    )
+    schema = [*tools.LOOK, tools.BLIND, tools.VERDICT, *(tools.APPS if has_apps else [])]
+    agent = Agent(self, "checker", system, first, schema)
+    await agent.run(self.checker_tool, CHECKER_END, CHECKER_TURNS + 15)
+    if saved and before and await office.digests() != before:
+      await office.restore(saved)
+      await self.session.log("[checker] deliverables were touched; put back")
+
+  async def solve(self) -> str:
+    office, session = self.office, self.session
+    await office.setup()
+    self.listing, _ = await asyncio.gather(
+        office.inventory(session.instruction), self.apps.start()
+    )
+    # An errand (a few words, hardly any project file) or a job of minutes does
+    # not go through the independent check.
+    count = re.match(r"(\d+) files", self.listing)
+    few = bool(count) and int(count.group(1)) <= 3
+    self.small = self.total < 900 or (few and len(session.instruction) < 1500)
+    has_apps = bool(self.apps.tools)
+    system = prompts.ENGINEER.format(
+        workdir=session.workdir,
+        minutes=int(self.total / 60),
+        out_note="that holds your deliverables (address them as $OUT/<name>, and"
+        " project inputs by absolute path)",
+        scratch=f"{office_lib.HOME}/work",
+        apps=prompts.APPS.format(servers=self.apps.summary()) if has_apps else "",
+    )
+    first = prompts.BRIEF.format(instruction=session.instruction, inventory=self.listing)
+    if self.small:
+      first += prompts.SMALL
+    schema = [*tools.LOOK, tools.WRITE, tools.EDIT, tools.DELIVERABLES, tools.FINISH]
+    if GATE:
+      schema += [tools.REQUIRE, tools.VERIFY]
+    if has_apps:
+      schema += tools.APPS
+    engineer = Agent(self, "engineer", system, first, schema)
+    try:
+      await engineer.run(self.engineer_tool, ENGINEER_END)
+      if CHECKER and not self.small and office.paths and self.left(CHECKER_END) > 0.05:
+        await self.check()
+        if self.defects:
+          comments = "\n".join(
+              f"{n}. [{d.get('kind') or 'hard'}] {d.get('where')}: found"
+              f" {d.get('found')}; expected {d.get('expected')}. Source:"
+              f" {d.get('source')}. {d.get('fix') or ''}"
+              for n, d in enumerate(self.defects, 1)
+          )
+          self.refusals = 0
+          engineer.say(prompts.COMMENTS.format(comments=comments))
+          await engineer.run(self.engineer_tool, RESPONSE_END)
+      await self.improve(engineer)
+    except llm.ModelError as exc:
+      await session.log(f"model error, closing with what is on disk: {exc}")
+      if not self.model.calls:
+        raise  # nothing was attempted: let the evaluator run the task again
+    note = await office.settle() if RATCHET else ""
+    if note:
+      await session.log(note)
+    await session.log(
+        f"stampgate: calls={self.model.calls} cost=${self.model.cost():.2f}"
+        f" requirements={len(office.ledger.items)} defects={len(self.defects)}"
+        f" minutes={(time.monotonic() - self.start) / 60:.0f}"
+    )
+    return self.closing(note)
+
+  async def improve(self, engineer: Agent) -> None:
+    """Optimises from a saved compliant version, in bounded rounds."""
+    office = self.office
+    for _ in range(IMPROVE if GATE and RATCHET else 0):
+      item = office.ledger.objective()
+      if not item or not office.best or self.left(RESPONSE_END) < 0.12:
+        return
+      score = await office.score(record=True)
+      if score.broken or score.hard or item.number is None:
+        return
+      before = score.objective
+      self.refusals = 0
+      engineer.say(prompts.IMPROVE.format(
+          objective_id=item.id, number=f"{item.number:g}", goal=item.goal,
+          minutes=int(self.seconds_left(RESPONSE_END) / 60),
+      ))
+      await engineer.run(self.engineer_tool, RESPONSE_END)
+      after = await office.score(record=True)
+      if after.key() >= score.key() or abs(before - after.objective) < 0.01 * abs(before):
+        return
+
+  def closing(self, note: str) -> str:
+    text = self.summary or (
+        "The deliverables on disk are the last complete version."
+    )
+    if self.office.paths:
+      text += "\n\nFiles: " + ", ".join(self.office.paths)
+    if self.notes:
+      text += "\n\nOpen points at hand-in:\n- " + "\n- ".join(n[:300] for n in self.notes[:8])
+    return text
+
+
+async def solve(session: taskbridge.Session) -> str:
+  """Entry point used by serve.py: returns the final message of one task."""
+  job = Job(session)
+  try:
+    return await job.solve()
+  finally:
+    await job.model.close()

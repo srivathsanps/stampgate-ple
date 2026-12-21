@@ -1,0 +1,187 @@
+# Runs the organisers' own checks and dev-set evaluation on GitHub's machines,
+# one job per task, for people without Docker at home. Start: Actions > dev-set.
+#
+# Repository secrets (Settings > Secrets and variables > Actions):
+#   HF_TOKEN            read token of an account that accepted the dataset terms
+# and, for model "as-committed" or google-cloud/<id> (Vertex AI):
+#   VERTEXAI_PROJECT    Google Cloud project id
+#   GCP_SA_KEY          JSON key of a service account with the Vertex AI User role
+# or, for model gemini/<id> (Google AI Studio, paid tier: the dataset terms rule
+# out endpoints that train on what they are sent):
+#   GEMINI_API_KEY
+name: dev-set
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check = build and smoke test only (cents); dev = run tasks"
+        type: choice
+        options: [check, dev]
+        default: check
+      tasks:
+        description: "Task ids separated by commas, or all"
+        default: "backfeed-energization-reply"
+      model:
+        description: "as-committed (for the artifacts you submit), google-cloud/<id> or gemini/<id>"
+        default: "as-committed"
+      settings:
+        description: 'SG_ settings as JSON, for ablations: {"SG_CHECKER": "0"}'
+        default: "{}"
+      judge_model:
+        description: "Judge model on the same endpoint (state it in the writeup)"
+        default: "gemini-3.8-flash"
+
+permissions:
+  contents: read
+
+env:
+  PLE_REPO: https://github.com/google-research/ple
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      tasks: ${{ steps.list.outputs.tasks }}
+    steps:
+      - run: git clone --depth 1 "$PLE_REPO" ple
+      - id: list
+        env:
+          MODE: ${{ inputs.mode }}
+          WANTED: ${{ inputs.tasks }}
+        run: |
+          python3 - <<'E' >> "$GITHUB_OUTPUT"
+          import json, os, re
+          ids = re.findall(r"^- id: (\S+)", open("ple/eval/dev_set.yaml").read(), re.M)
+          wanted = os.environ["WANTED"].strip()
+          if os.environ["MODE"] == "check":
+              ids = ["check"]
+          elif wanted != "all":
+              asked = [w.strip() for w in wanted.split(",") if w.strip()]
+              unknown = set(asked) - set(ids)
+              assert not unknown, f"unknown tasks: {unknown}"
+              ids = asked
+          print("tasks=" + json.dumps(ids))
+          E
+
+  run:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        task: ${{ fromJSON(needs.plan.outputs.tasks) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: entry
+          fetch-depth: 0
+      - name: Free disk space for the task images
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: astral-sh/setup-uv@v5
+      - run: |
+          git clone --depth 1 "$PLE_REPO" ple
+          uv tool install harbor==0.20.0 --with websockets
+      - name: Set the model and settings of a local run
+        if: inputs.model != 'as-committed' || inputs.settings != '{}'
+        env:
+          MODEL: ${{ inputs.model }}
+          SETTINGS: ${{ inputs.settings }}
+        run: |
+          uv run --no-project --with pyyaml python - <<'E'
+          import json, os, yaml
+          path = "entry/submission.yaml"
+          data = yaml.safe_load(open(path))
+          if os.environ["MODEL"] != "as-committed":
+              data["model_api"] = os.environ["MODEL"]
+          data["env"] |= {k: str(v) for k, v in json.loads(os.environ["SETTINGS"]).items()}
+          yaml.safe_dump(data, open(path, "w"), sort_keys=False)
+          E
+      - name: Prepare the endpoint
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          VERTEXAI_PROJECT: ${{ secrets.VERTEXAI_PROJECT }}
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+          JUDGE: ${{ inputs.judge_model }}
+        run: |
+          umask 077
+          echo "HF_TOKEN=$HF_TOKEN" > "$RUNNER_TEMP/local.env"
+          if grep -q '^model_api: google-cloud/' entry/submission.yaml; then
+            printf '%s' "$GCP_SA_KEY" > "$RUNNER_TEMP/gcp.json"
+            export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/gcp.json"
+            export MODEL_PROXY_KEY="$(openssl rand -hex 24)"
+            echo "::add-mask::$MODEL_PROXY_KEY"
+            nohup ple/kit/model_proxy/start.sh > "$RUNNER_TEMP/proxy.log" 2>&1 &
+            for _ in $(seq 90); do curl -sf localhost:4000/health/liveliness > /dev/null && break; sleep 2; done
+            curl -sf localhost:4000/health/liveliness > /dev/null || { tail -40 "$RUNNER_TEMP/proxy.log"; exit 1; }
+            { echo "MODEL_PROXY_URL=http://localhost:4000"; echo "MODEL_PROXY_KEY=$MODEL_PROXY_KEY"
+              echo "JUDGE_MODEL=$JUDGE"; } >> "$RUNNER_TEMP/local.env"
+          else
+            { echo "GEMINI_API_KEY=$GEMINI_API_KEY"; echo "JUDGE_API_KEY=$GEMINI_API_KEY"
+              echo "JUDGE_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai"
+              echo "JUDGE_MODEL=$JUDGE"; } >> "$RUNNER_TEMP/local.env"
+          fi
+      - name: Check the entry
+        if: inputs.mode == 'check'
+        run: cd ple && uv run python -m kit check ../entry --cancel-test --env-file "$RUNNER_TEMP/local.env"
+      - name: Run and grade one task
+        if: inputs.mode == 'dev'
+        env:
+          TASK: ${{ matrix.task }}
+        run: |
+          cd ple
+          uv run python eval/run.py ../entry --tasks "$TASK" --trials 1 --no-export \
+            --env-file "$RUNNER_TEMP/local.env" --out "$GITHUB_WORKSPACE/out"
+      # Only what an entry publishes anyway. The logs hold files of the gated
+      # dataset, so they stay out of a public repository's downloads.
+      - if: always() && inputs.mode == 'dev'
+        uses: actions/upload-artifact@v4
+        with:
+          name: run-${{ matrix.task }}
+          path: |
+            out/results.json
+            out/export.json
+            out/artifacts/
+          include-hidden-files: true
+          retention-days: 30
+
+  collect:
+    needs: run
+    if: always() && inputs.mode == 'dev'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: entry
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          path: runs
+      - uses: astral-sh/setup-uv@v5
+      - run: |
+          git clone --depth 1 "$PLE_REPO" ple
+          cd ple
+          for d in ../runs/run-*; do
+            [ -f "$d/export.json" ] && uv run python -m kit artifacts ../entry --from "$d" || true
+          done
+          uv run --no-project python - <<'E'
+          import glob, json
+          rows = [t for p in glob.glob("../runs/*/results.json") for t in json.load(open(p))["tasks"]]
+          for t in sorted(rows, key=lambda t: t["score"]):
+              print(f"{t['score']:.3f}  {t['id']:38s} {t.get('status', '')}")
+          print(f"mean of {len(rows)} tasks: {sum(t['score'] for t in rows) / max(len(rows), 1):.3f}")
+          E
+      - uses: actions/upload-artifact@v4
+        with:
+          name: artifacts-to-commit
+          path: entry/artifacts/
+          include-hidden-files: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: all-results
+          path: runs/*/results.json
