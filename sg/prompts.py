@@ -55,7 +55,8 @@ nobody will answer."""
 
 APPS = """
 The project also has applications (documents, mail, trackers, CAD) with their own tools. Search them with \
-`app_find` and run them with `app_call`; use them for records that live in an application. Servers: {servers}"""
+the tool `app_find` and run them with the tool `app_call` (both are tools like `bash`, not shell commands); use \
+them for records that live in an application. Servers: {servers}"""
 
 BRIEF = """THE BRIEF, verbatim:
 <brief>

@@ -354,6 +354,8 @@ def play(script, wire="gemini", instruction="Write out/a.txt", env=None, setup=N
     box.bash("for i in 1 2 3 4 5; do echo x > doc_$i.txt; done", cwd=f"{box.root}/app")
   if setup:
     setup(box)
+  if callable(instruction):  # a brief that names folders of this box
+    instruction = instruction(box)
   full = {k: v for k, v in os.environ.items() if not k.upper().startswith(("SG_", "MODEL_", "ANTHROPIC", "GEMINI", "GOOGLE_", "OPENAI"))}
   full |= {"PORT": str(port), "SG_HOME": box.home, "SG_RETRY_SCALE": "0.01",
            "PYTHONDONTWRITEBYTECODE": "1", "NO_PROXY": "*", **brain.env(), **(env or {})}

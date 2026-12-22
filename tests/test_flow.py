@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Whole-task tests of the office workflow, on all three wire formats."""
 
+import json
 import re
 
 import pytest
@@ -328,6 +329,42 @@ def test_ablation_switches():
               env={"SG_GATE": "0", "SG_CHECKER": "0", "SG_RATCHET": "0"})
   assert content(seen) == "x\n" and "require" not in seen["views"][0]["tools"]
   assert not any(v["role"] == "checker" for v in seen["views"])
+
+
+def test_stated_folder_and_hand_in_are_used():
+  """Relative paths mean the folder the brief names; its hand-in file is declared at once."""
+  def brief(box):
+    job = f"{box.root}/app/job"
+    return (f"You are working in `{job}`. The project documents are under `{job}/`; write your"
+            f" deliverable to `{job}/output/a.txt`.\n\nWrite the load and the cost.")
+
+  rows = items()[1]["items"]
+  seen = play(steps([
+      say("", ("bash", {"command": "app_find load"})),
+      say("", ("require", {"items": json.dumps(rows)})),
+      say("", ("write", {"path": "output/a.txt", "content": "load=12\ncost=1\n"})),
+      say("", ("bash", {"command": "cat output/a.txt && pwd"})),
+      say("", finish())], CLEAN),
+      instruction=brief, setup=lambda box: box.bash(f"mkdir -p {box.root}/app/job/output"))
+  views = [v["last"] for v in seen["views"]]
+  assert "is one of your tools, not a shell command" in views[1]
+  assert "3 requirements registered" in views[2]
+  assert "load=12" in views[4] and "/app/job" in views[4]
+  assert content(seen, "app/job/output/a.txt") == "load=12\ncost=1\n"
+  assert "/app/job" in seen["views"][0]["system"]
+  stats = [t for t in seen["log"] if t.startswith("stampgate: ")][0]
+  assert '"pinned": true' in stats and '"e.bash": 2' in stats and '"refused": 0' in stats
+  assert seen["done"].startswith("Done")
+
+
+def test_stated_paths_are_read_from_the_brief():
+  from sg.office import stated  # pylint: disable=g-import-not-at-top
+
+  lv = ("You are working in `/filesystem/x__y__blind`. The project documents are under `/filesystem/x__y__blind/`"
+        " (read `task.md` there first); write your deliverable to `/filesystem/x__y__blind/output/submission.zip`.")
+  assert stated(lv, "/filesystem") == ("/filesystem/x__y__blind", "/filesystem/x__y__blind/output/submission.zip")
+  assert stated("Draft our reply to her as a Word letter.", "/filesystem") == ("", "")
+  assert stated("You are working in `/app`. Write the deliverable to `/out`.", "/") == ("", "")
 
 
 def test_no_task_names_in_the_harness():

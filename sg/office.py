@@ -40,7 +40,12 @@ class Office:
   def __init__(self, session: taskbridge.Session):
     self.session = session
     self.ledger = ledger_lib.Ledger(session)
-    self.paths: list[str] = []
+    # Briefs often name a working folder below the container's own one, and
+    # the file to hand in; relative paths mean that folder, as the brief says.
+    workdir, deliverable = stated(session.instruction or "", session.workdir)
+    self.base = workdir or session.workdir
+    self.pinned = [deliverable] if deliverable else []
+    self.paths: list[str] = list(self.pinned)
     self.python = "python3"
     self.snaps: list[str] = []
     self.best = ""  # the saved version to return to
@@ -97,12 +102,12 @@ class Office:
     return posixpath.commonpath(parents) if parents else HOME + "/void"
 
   async def declare(self, paths: list[Any]) -> str:
-    good, notes = [], []
+    good, notes = list(self.pinned), []
     for p in paths:
       p = str(p).strip()
       if not p:
         continue
-      p = posixpath.normpath(posixpath.join(self.session.workdir, p))
+      p = self.full(p)
       code, n = await self.sh(
           f"[ -d {shlex.quote(p)} ] && find {shlex.quote(p)} -type f | head -400 | wc -l"
       )
@@ -116,6 +121,8 @@ class Office:
       self.paths = good
     listing = "\n".join(self.paths) or "(none)"
     text = f"Declared:\n{listing}\nChecks see $OUT={self.out}"
+    if self.pinned:
+      text += f"\n{self.pinned[0]} is the file the brief asks for; it stays declared."
     return text + ("\n" + "\n".join(notes) if notes else "")
 
   async def digests(self) -> dict[str, str | None]:
@@ -225,6 +232,8 @@ class Office:
 
   async def bash(self, command: str, timeout: Any = None) -> str:
     seconds = taskbridge.positive_int(timeout, 180, 600)
+    if self.base != self.session.workdir:
+      command = f"cd {shlex.quote(self.base)} 2>/dev/null\n{command}"
     r = await self.session.exec(command, seconds)
     text = str(r.get("output") or "")
     if len(text) > CLIP:
@@ -282,7 +291,7 @@ class Office:
     return f"replaced {n} occurrence(s) in {full}"
 
   def full(self, path: str) -> str:
-    return posixpath.normpath(posixpath.join(self.session.workdir, str(path)))
+    return posixpath.normpath(posixpath.join(self.base, str(path).strip()))
 
 
 class Apps:
@@ -371,6 +380,32 @@ class Apps:
     if result.get("isError"):
       text = "error: " + text
     return {"text": text, "images": images[:4]}
+
+
+WORKING_IN = re.compile(r"\byou are working in `(/[^`\s]+)`", re.I)
+HAND_IN = re.compile(
+    r"\b(?:write|save|put|place|deliver)\s+(?:your|the)\s+(?:final\s+)?deliverables?\s+"
+    r"(?:to|at|in|as)\s+`(/[^`\s]+\.[A-Za-z0-9]{2,5})`",
+    re.I,
+)
+
+
+def stated(instruction: str, workdir: str) -> tuple[str, str]:
+  """The working folder and the one file to hand in, where the brief names them.
+
+  Only absolute paths in code style count; anything vaguer leaves the
+  container's working directory and an empty declaration in place.
+  """
+  head = instruction[:3000]
+  folder = WORKING_IN.search(head)
+  base = posixpath.normpath(folder.group(1)) if folder else ""
+  if base.count("/") < 2:
+    base = ""
+  target = HAND_IN.search(head)
+  path = posixpath.normpath(target.group(1)) if target else ""
+  if path.count("/") < 2:
+    path = ""
+  return base, path
 
 
 NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.%#()\- ]{1,48}")

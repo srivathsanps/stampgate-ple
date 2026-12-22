@@ -48,6 +48,22 @@ CHECKER_TURNS = 45
 ENGINEER_END, CHECKER_END, RESPONSE_END = 0.66, 0.80, 0.96
 SERIAL = {"bash", "write", "edit", "require", "deliverables", "verify", "finish",
           "app_call", "blind_findings", "verdict"}
+# Tool names that are no shell command in any container.
+TOOL_WORDS = {"app_find", "app_call", "view", "verify", "finish", "require",
+              "deliverables", "blind_findings", "verdict"}
+KNOWN = TOOL_WORDS | {"bash", "read", "write", "edit"}
+
+
+def listed(value: Any) -> list[Any]:
+  """A list argument as models send it: a list, one item, or JSON text."""
+  if isinstance(value, str):
+    try:
+      value = json.loads(value)
+    except ValueError:
+      return [value]
+  if isinstance(value, dict):
+    return [value]
+  return value if isinstance(value, list) else []
 
 
 def max_output(model: str) -> int:
@@ -153,15 +169,22 @@ class Agent:
     async def one(call: llm.Call) -> dict[str, Any]:
       detail = json.dumps(call.args)[:700] if LOG_ALL else ""
       await self.job.session.log(f"[{self.name}] {call.name} {detail}".rstrip())
+      used = self.job.stats["tools"]
+      key = f"{self.name[0]}.{call.name if call.name in KNOWN else 'other'}"
+      used[key] = used.get(key, 0) + 1
       if call.error:
-        return {"text": f"error: {call.error}"}
-      try:
-        result = await handler(self, call)
-      except taskbridge.TaskError as exc:
-        result = {"text": f"error: {exc}"}
-      except (KeyError, TypeError, ValueError, UnicodeDecodeError) as exc:
-        result = {"text": f"error: {type(exc).__name__}: {exc}"}
-      return result if isinstance(result, dict) else {"text": str(result)}
+        result: Any = {"text": f"error: {call.error}"}
+      else:
+        try:
+          result = await handler(self, call)
+        except taskbridge.TaskError as exc:
+          result = {"text": f"error: {exc}"}
+        except (KeyError, TypeError, ValueError, UnicodeDecodeError) as exc:
+          result = {"text": f"error: {type(exc).__name__}: {exc}"}
+      result = result if isinstance(result, dict) else {"text": str(result)}
+      if result["text"].startswith("error:"):
+        self.job.stats["tool_errors"] += 1
+      return result
 
     if any(c.name in SERIAL for c in calls):
       done = [await one(c) for c in calls]
@@ -256,8 +279,12 @@ class Job:
     self.small = False
     self.notes: list[str] = []
     # counts for the writeup; never task content
-    self.stats = {"refused": 0, "vacuous": 0, "lint": 0, "restored": 0,
-                  "compactions": 0, "restarts": 0, "blind": 0, "defects": 0}
+    self.stats: dict[str, Any] = {
+        "refused": 0, "vacuous": 0, "lint": 0, "restored": 0, "compactions": 0,
+        "restarts": 0, "blind": 0, "defects": 0, "tool_errors": 0,
+        "pinned": bool(self.office.pinned),
+        "tools": {},  # calls per role and tool name, e.g. "e.bash"
+    }
 
   async def report(self, model: str, usage: llm.Usage) -> None:
     await self.session.usage(model, usage.input, usage.output, usage.cached)
@@ -301,6 +328,16 @@ class Job:
   async def common(self, call: llm.Call) -> dict[str, Any] | str:
     a, office = call.args, self.office
     if call.name == "bash":
+      word = str(a["command"]).strip().split(maxsplit=1)
+      typed = bool(word) and (word[0] in TOOL_WORDS or (
+          word[0] == "read" and len(word) > 1 and word[1].startswith("/")))
+      if typed:
+        # Smaller models type their tools into the shell.
+        hint = (f"error: `{word[0]}` is one of your tools, not a shell command."
+                f" Call the tool `{word[0]}` itself, the way you call `bash`.")
+        if word[0] == "app_find" and len(word) > 1:
+          return hint + "\nIts result for this query:\n" + self.apps.find(word[1].strip("'\""))
+        return hint
       return await office.bash(a["command"], a.get("timeout_sec"))
     if call.name == "read":
       return await office.read(a["path"], a.get("start"), a.get("count"))
@@ -310,6 +347,9 @@ class Job:
       return self.apps.find(str(a["query"]))
     if call.name == "app_call":
       return await self.apps.call(str(a["name"]), a.get("arguments"))
+    if call.name in self.apps.tools:
+      # An application tool called by its own name: run it all the same.
+      return await self.apps.call(call.name, a)
     return f"error: there is no tool {call.name!r}"
 
   async def engineer_tool(self, agent: Agent, call: llm.Call) -> dict[str, Any] | str:
@@ -323,9 +363,14 @@ class Job:
           a["path"], str(a["old_text"]), str(a["new_text"]), bool(a.get("all"))
       )
     if call.name == "deliverables":
-      return await office.declare(a["paths"] if isinstance(a["paths"], list) else [a["paths"]])
+      return await office.declare(listed(a["paths"]))
     if call.name == "require":
-      problems = office.ledger.upsert(a["items"] if isinstance(a["items"], list) else [])
+      rows = listed(a["items"])
+      if not any(isinstance(r, dict) for r in rows):
+        return ("error: `items` is a list of objects, e.g. [{\"id\": \"R1\", \"kind\":"
+                " \"hard\", \"text\": ..., \"source\": ..., \"value\": ..., \"check\":"
+                " ...}]. Nothing was registered.")
+      problems = office.ledger.upsert(rows)
       await office.ledger.save()
       text = f"{len(office.ledger.items)} requirements registered."
       return text + ("\n" + "\n".join(problems) if problems else "")
@@ -388,7 +433,11 @@ class Job:
     if not office.paths:
       fails.insert(0, "no deliverable is declared; call `deliverables`")
     elif len(office.ledger.items) < 3 and not self.small:
-      fails.append("the ledger is nearly empty; register the brief's requirements")
+      fails.append(
+          f"the requirement ledger holds {len(office.ledger.items)} item(s). Call the"
+          " `require` tool with the brief's requirements, each with a `check` (the"
+          " ledger is kept by the harness, not a file you write)"
+      )
     fresh = [r for r in risks if r not in office.warned]
     office.warned.update(fresh)
     if (fails or fresh) and self.refusals < MAX_REFUSALS and self.left(0.95) > 0.02:
@@ -462,7 +511,7 @@ class Job:
     before = await office.digests()
     has_apps = bool(self.apps.tools)
     system = (prompts.CHECKER if BLIND else prompts.CHECKER_SIGHTED).format(
-        workdir=self.session.workdir,
+        workdir=office.base,
         minutes=int(self.seconds_left(CHECKER_END) / 60),
         turns=CHECKER_TURNS,
         scratch=f"{office_lib.HOME}/check",
@@ -497,7 +546,7 @@ class Job:
     self.small = self.total < 900 or (few and len(session.instruction) < 1500)
     has_apps = bool(self.apps.tools)
     system = prompts.ENGINEER.format(
-        workdir=session.workdir,
+        workdir=office.base,
         minutes=int(self.total / 60),
         out_note="that holds your deliverables (address them as $OUT/<name>, and"
         " project inputs by absolute path)",
