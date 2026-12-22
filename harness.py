@@ -67,6 +67,7 @@ class Agent:
     self.turns: list[dict[str, Any]] = [{"role": "user", "parts": [{"text": first}]}]
     self.finished = False
     self.tool_turns = 0
+    self.restarts = 0
     self.repeats: dict[str, int] = {}
 
   def say(self, text: str) -> None:
@@ -107,6 +108,15 @@ class Agent:
       except llm.ContextFull:
         self.shrink()
         await self.compact()
+        continue
+      except llm.ModelError as exc:
+        # A refused request can come from the conversation itself (a turn the
+        # endpoint no longer accepts). The files and the ledger survive it.
+        if self.restarts >= 2 or not job.model.calls:
+          raise
+        self.restarts += 1
+        await job.session.log(f"[{self.name}] restarting after: {str(exc)[:300]}")
+        self.restart(str(exc))
         continue
       self.turns.append(reply.turn(job.model.wire))
       if reply.text and LOG_ALL:
@@ -177,6 +187,24 @@ class Agent:
         r["text"] = office_lib.clip(r["text"], 4000)
         r["images"] = []
 
+  def restart(self, why: str) -> None:
+    """Starts the conversation again from the brief, the ledger and the files."""
+    job = self.job
+    first = dict(self.turns[0], parts=self.turns[0]["parts"][:1])
+    notes = (
+        "(The earlier conversation was lost: the model endpoint refused it"
+        f" with: {why[:200]}. Rebuild your picture from the files on disk, your"
+        f" scripts in {office_lib.HOME}/work and the ledger.)"
+    )
+    ledger = job.office.ledger.table() if self.name == "engineer" else "(not yours)"
+    text = prompts.RESUME.format(
+        notes=notes, home=office_lib.HOME, ledger=ledger,
+        paths=", ".join(job.office.paths) or "(none)",
+    )
+    first["parts"] = [*first["parts"], {"text": text}]
+    self.turns = [first]
+    job.stats["restarts"] += 1
+
   async def compact(self) -> None:
     """Replaces the conversation by the model's own notes and the ledger."""
     job = self.job
@@ -201,6 +229,7 @@ class Agent:
     )
     first["parts"] = [*first["parts"], {"text": text}]
     self.turns = [first]
+    job.stats["compactions"] += 1
     await job.session.log(f"[{self.name}] conversation compacted")
 
 
@@ -223,6 +252,9 @@ class Job:
     self.exists = False
     self.small = False
     self.notes: list[str] = []
+    # counts for the writeup; never task content
+    self.stats = {"refused": 0, "vacuous": 0, "lint": 0, "restored": 0,
+                  "compactions": 0, "restarts": 0, "blind": 0, "defects": 0}
 
   async def report(self, model: str, usage: llm.Usage) -> None:
     await self.session.usage(model, usage.input, usage.output, usage.cached)
@@ -304,6 +336,13 @@ class Job:
     """Runs the gate; returns (what must be fixed, what to look at once)."""
     office = self.office
     fails, risks = await office.structure()
+    missing = await office.brief_names(self.session.instruction)
+    if missing:
+      risks.append(
+          "The brief names these in code style and no deliverable contains them"
+          " (sheet names, headers, keys, layers, ids are matched exactly by"
+          " graders): " + ", ".join(missing[:30])
+      )
     await office.ledger.verify(office.out)
     for i in office.ledger.failures():
       if i.status == "vacuous":
@@ -351,6 +390,9 @@ class Job:
     office.warned.update(fresh)
     if (fails or fresh) and self.refusals < MAX_REFUSALS and self.left(0.95) > 0.02:
       self.refusals += 1
+      self.stats["refused"] += 1
+      self.stats["vacuous"] += sum("proves nothing" in f for f in fails)
+      self.stats["lint"] += any("names these in code style" in r for r in fresh)
       text = "NOT ACCEPTED YET."
       if fails:
         text += "\nMUST FIX\n- " + "\n- ".join(fails[:40])
@@ -375,6 +417,7 @@ class Job:
       if not isinstance(rows, list) or not rows:
         return "error: findings must be a non-empty list"
       self.blind = rows
+      self.stats["blind"] = len(rows)
       listing = "\n".join(self.office.paths)
       chosen = "\n".join(
           f"- {i.id}: {i.text} [{i.source}] Other reading: {i.value or 'not stated'}"
@@ -388,6 +431,7 @@ class Job:
         return "error: submit blind_findings first"
       rows = call.args.get("defects")
       self.defects = [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+      self.stats["defects"] = len(self.defects)
       agent.finished = True
       return "received"
     if self.blind is None and self.peeks(call.args):
@@ -482,13 +526,20 @@ class Job:
         raise  # nothing was attempted: let the evaluator run the task again
     note = await office.settle() if RATCHET else ""
     if note:
+      self.stats["restored"] = 1
       await session.log(note)
-    await session.log(
-        f"stampgate: calls={self.model.calls} cost=${self.model.cost():.2f}"
-        f" requirements={len(office.ledger.items)} defects={len(self.defects)}"
-        f" minutes={(time.monotonic() - self.start) / 60:.0f}"
-    )
-    return self.closing(note)
+    ledger = office.ledger.items.values()
+    await session.log("stampgate: " + json.dumps({
+        "calls": self.model.calls, "cost": round(self.model.cost(), 3),
+        "minutes": round((time.monotonic() - self.start) / 60, 1),
+        "small": self.small, "requirements": len(office.ledger.items),
+        "hard": sum(i.kind == "hard" for i in ledger),
+        "checked": sum(bool(i.check) for i in ledger),
+        "assumptions": sum(i.kind == "assumption" for i in ledger),
+        "open_at_end": len(self.notes), **self.stats,
+    }))
+    on_disk = [p for p, d in (await office.digests()).items() if d]
+    return self.closing(note, on_disk)
 
   async def improve(self, engineer: Agent) -> None:
     """Optimises from a saved compliant version, in bounded rounds."""
@@ -511,12 +562,14 @@ class Job:
       if after.key() >= score.key() or abs(before - after.objective) < 0.01 * abs(before):
         return
 
-  def closing(self, note: str) -> str:
+  def closing(self, note: str, on_disk: list[str]) -> str:
     text = self.summary or (
-        "The deliverables on disk are the last complete version."
+        "The work stopped before it was finished; the files listed are what it"
+        " produced." if on_disk else "The work stopped before any deliverable"
+        " was written."
     )
-    if self.office.paths:
-      text += "\n\nFiles: " + ", ".join(self.office.paths)
+    if on_disk:
+      text += "\n\nFiles: " + ", ".join(on_disk)
     if self.notes:
       text += "\n\nOpen points at hand-in:\n- " + "\n- ".join(n[:300] for n in self.notes[:8])
     return text

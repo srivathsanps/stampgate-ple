@@ -199,6 +199,27 @@ def test_running_out_of_money_still_ends_with_a_summary(cost, checked):
   assert any(v["role"] == "checker" for v in seen["views"]) == checked
 
 
+def test_a_refused_conversation_is_restarted():
+  """One 400 mid-task restarts the conversation from the ledger and the files."""
+  state = {"n": 0}
+
+  def script(view):
+    if view["role"] == "checker":
+      return CLEAN[1] if "blind findings" in view["last"] else CLEAN[0]
+    state["n"] += 1
+    if state["n"] == 1:
+      return say("", DECLARE, items(), write("load=12\ncost=1\n"))
+    if state["n"] == 2:
+      return {"status": 400, "body": {"error": {"message": "Request contains an invalid argument."}}}
+    state["resumed"] = view["raw"]
+    return say("", finish("Resumed and done."))
+
+  seen = play(script)
+  assert "conversation was lost" in state["resumed"] and "R1 [hard]" in state["resumed"]
+  assert seen["done"].startswith("Resumed and done.")
+  assert any('"restarts": 1' in t for t in seen["log"])
+
+
 def test_refused_request_reports_error():
   seen = play(lambda v: {"status": 400, "body": {"error": {"message": "bad field"}}})
   assert seen["done"] is None and "bad field" in seen["error"]
@@ -250,6 +271,18 @@ def test_images_and_their_fallback(wire):
   pictures = max(v["images"] for v in seen["views"])
   assert pictures >= 1 if wire != "chat" else pictures == 0
   assert state["refused"] == (1 if wire == "gemini" else 0)
+
+
+def test_names_from_the_brief_are_checked_once():
+  brief = "Write out/a.txt with the keys `load` and `cost`, and a section `Basis`. Read `inputs.pdf` first."
+  seen = play(steps([say("", DECLARE, items(), write("load=12\ncost=1\n")), say("", finish()),
+                     say("", finish("Basis is not needed."))], CLEAN), instruction=brief)
+  answer = seen["views"][2]["last"]
+  assert "no deliverable contains them" in answer and "Basis" in answer
+  assert "inputs.pdf" not in answer and "load," not in answer
+  assert seen["done"].startswith("Basis is not needed.")
+  stats = [t for t in seen["log"] if t.startswith("stampgate: ")]
+  assert stats and '"lint": 1' in stats[0] and '"refused": 1' in stats[0]
 
 
 SMOKE = ("Create a file named `hello.txt` in the current working directory (`/app`) whose entire content is the"

@@ -149,6 +149,19 @@ class Office:
     fails = [m for s, m in rows if s == "fail"]
     return fails, [m for s, m in rows if s == "warn"]
 
+  async def brief_names(self, instruction: str) -> list[str]:
+    """Names the brief sets in code style that no deliverable contains."""
+    wanted = brief_names(instruction, self.paths)
+    if not wanted or not self.paths or not self.python:
+      return []
+    listing = f"{HOME}/work/brief_names.json"
+    await self.session.write_file(listing, json.dumps(wanted))
+    code, text = await self.probe("names", listing, *self.paths)
+    try:
+      return json.loads(text.strip().splitlines()[-1]) if code == 0 else []
+    except (ValueError, IndexError):
+      return []
+
   # ----------------------------------------------------------------- ratchet
 
   async def score(self, base: str = "", record: bool = False):
@@ -358,6 +371,30 @@ class Apps:
     if result.get("isError"):
       text = "error: " + text
     return {"text": text, "images": images[:4]}
+
+
+NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.%#()\- ]{1,48}")
+INPUT_FILE = re.compile(r"\.[A-Za-z0-9]{2,5}$")
+
+
+def brief_names(instruction: str, paths: list[str]) -> list[str]:
+  """Code-style names in the brief that a deliverable is expected to carry.
+
+  Sheet names, column headers, keys, layer names and ids written in backticks.
+  Paths, commands and file names (except the deliverables' own) are left out:
+  those name inputs, not content.
+  """
+  own = {posixpath.basename(p).lower() for p in paths}
+  out = []
+  for token in re.findall(r"`([^`\n]{2,50})`", instruction):
+    token = token.strip()
+    if not NAME.fullmatch(token) or token.count(" ") > 3:
+      continue
+    if INPUT_FILE.search(token) and token.lower() not in own:
+      continue
+    if token not in out:
+      out.append(token)
+  return out[:200]
 
 
 def flag(name: str, default: str = "1") -> bool:

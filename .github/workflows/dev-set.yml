@@ -151,6 +151,29 @@ jobs:
           cd ple
           uv run python eval/run.py ../entry --tasks "$TASK" --trials 1 --no-export \
             --env-file "$RUNNER_TEMP/local.env" --out "$GITHUB_WORKSPACE/out"
+      # The harness's closing counters (numbers only, no task content).
+      - name: Keep the harness counters
+        if: always() && inputs.mode == 'dev'
+        env:
+          TASK: ${{ matrix.task }}
+        run: |
+          python3 - <<'E' || true
+          import glob, json, os, re
+          rows = []
+          for path in sorted(glob.glob("out/attempt*/jobs/*/*/agent/*.txt")):
+              for line in open(path, encoding="utf-8", errors="replace"):
+                  m = re.search(r"stampgate: (\{.*\})\s*$", line)
+                  if m:
+                      rows.append({"task": os.environ["TASK"], "attempt": path.split("/")[1], **json.loads(m.group(1))})
+          os.makedirs("out", exist_ok=True)
+          open("out/stats.jsonl", "w").write("".join(json.dumps(r) + "\n" for r in rows))
+          print("\n".join(json.dumps(r) for r in rows) or "no counters found")
+          # Why a model call failed, cut short: provider messages, not task text.
+          for path in sorted(glob.glob("out/attempt*/jobs/*/*/agent/*.txt")):
+              for line in open(path, encoding="utf-8", errors="replace"):
+                  if re.search(r"harness: .*(model retry|model error|restarting after|HTTP 4\d\d)", line):
+                      print(line.strip()[:300])
+          E
       # Only what an entry publishes anyway. The logs hold files of the gated
       # dataset, so they stay out of a public repository's downloads.
       - if: always() && inputs.mode == 'dev'
@@ -160,6 +183,7 @@ jobs:
           path: |
             out/results.json
             out/export.json
+            out/stats.jsonl
             out/artifacts/
           include-hidden-files: true
           retention-days: 30
@@ -198,4 +222,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: all-results
-          path: runs/*/results.json
+          path: |
+            runs/*/results.json
+            runs/*/stats.jsonl

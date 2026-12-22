@@ -103,3 +103,14 @@ def test_render_crops_a_region(tmp_path):
   probe("render", tmp_path / "plan.png", 1, 110, 0.5, 0, 1, 0.5, tmp_path / "out.png")
   out = image.open(tmp_path / "out.png")
   assert out.size == (40, 30) and out.getpixel((5, 5)) == (220, 220, 220)
+
+
+def test_names_are_found_inside_archives_and_workbooks(book, tmp_path):
+  z = tmp_path / "submission.zip"
+  with zipfile.ZipFile(z, "w") as f:
+    f.write(book, "calc.xlsx")
+    f.writestr("plan.dxf", "0\nLAYER\n2\nS-DECK-ZONE\n")
+  wanted = tmp_path / "names.json"
+  wanted.write_text(json.dumps(["Loads", "item", "S-DECK-ZONE", "calc.xlsx", "Diaphragm", "zone id"]))
+  missing = json.loads(probe("names", wanted, z))
+  assert missing == ["Diaphragm", "zone id"]

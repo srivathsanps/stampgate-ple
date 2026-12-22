@@ -408,6 +408,50 @@ def gate(paths):
   print(json.dumps(out))
 
 
+def texts(name, data, depth=0):
+  """Yields the searchable text of a deliverable: content, sheet and member names."""
+  ext = os.path.splitext(name)[1].lower()
+  yield os.path.basename(name)
+  try:
+    if ext in (".xlsx", ".xlsm"):
+      for sheet, _, cells in xlsx_sheets(data):
+        yield sheet
+        yield "\n".join(str(v) for _, _, v in cells if v is not None)
+    elif ext in (".docx", ".docm"):
+      yield "\n".join(docx_lines(data))
+    elif ext == ".zip" and depth < 2:
+      z = zipfile.ZipFile(io.BytesIO(data))
+      for i in z.infolist():
+        if not i.is_dir():
+          for t in texts(i.filename, z.read(i), depth + 1):
+            yield t
+    elif ext == ".pdf":
+      with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
+        f.write(data)
+      yield "\n".join(pdf_lines(f.name))
+      os.unlink(f.name)
+    elif b"\0" not in data[:4096]:
+      yield data.decode("utf-8", "replace")
+  except Exception:  # an unreadable file is the structure test's business
+    return
+
+
+def names(listing, paths):
+  """Prints the brief's names that no deliverable contains, as JSON."""
+  with open(listing, encoding="utf-8") as f:
+    wanted = json.load(f)
+  found = []
+  for path in paths:
+    for t in files_under(path) if os.path.exists(path) else []:
+      with open(t, "rb") as f:
+        found += list(texts(t, f.read()))
+  blob = "\n".join(found).lower()
+  squeezed = re.sub(r"[\s_\-]+", "", blob)
+  missing = [w for w in wanted
+             if w.lower() not in blob and re.sub(r"[\s_\-]+", "", w.lower()) not in squeezed]
+  print(json.dumps(missing))
+
+
 def digest(paths):
   out = {}
   for path in paths:
@@ -434,5 +478,7 @@ if __name__ == "__main__":
     render(a[0], int(a[1]), int(a[2]), [float(x) for x in a[3:7]], a[7])
   elif what == "gate":
     gate(a)
+  elif what == "names":
+    names(a[0], a[1:])
   elif what == "digest":
     digest(a)
