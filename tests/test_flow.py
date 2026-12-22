@@ -126,7 +126,9 @@ def test_improvement_that_stays_compliant_ships():
 
 @pytest.mark.parametrize("wire", WIRES)
 def test_faults_are_retried(wire):
-  faults = [{"status": 429}, {"status": 503}, {**say("half", finish("bad")), "cut": True}]
+  trial = {"status": 403, "body": {"error": {"code": 403, "message": "Access requires an eligible paid billing account"
+                                                                " in a supported region"}}}
+  faults = [{"status": 429}, trial, {"status": 503}, {**say("half", finish("bad")), "cut": True}]
   good = steps([say("", DECLARE, items(), write("load=12\ncost=1\n")), say("", finish())], CLEAN)
   seen = play(lambda v: faults.pop(0) if faults else good(v), wire)
   assert content(seen) and "half" not in seen["views"][-1]["raw"]

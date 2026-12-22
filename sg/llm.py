@@ -23,6 +23,9 @@ from typing import Any
 import httpx
 
 RETRY_WAITS = (4, 10, 25, 60, 120, 180)
+# A free-trial Google Cloud project refuses premium models now and then with
+# this 403; the sponsored gateway does not. Worth waiting for, not giving up on.
+TRIAL_REFUSAL = re.compile(r"eligible paid billing account", re.I)
 CONTEXT_FULL = re.compile(
     r"context.{0,20}(length|window|limit)|too many tokens|prompt is too long"
     r"|(input|prompt|request)[^.]{0,60}(too long|exceed)"
@@ -682,7 +685,9 @@ class Model:
           after = response.headers.get("retry-after", "")
       except httpx.HTTPError as exc:
         raise Transient(f"{type(exc).__name__}: {exc}") from None
-      if status in (408, 409, 425, 429) or status >= 500:
+      if status in (408, 409, 425, 429) or status >= 500 or (
+          status == 403 and TRIAL_REFUSAL.search(text)
+      ):
         wait = float(after) if after.isdigit() else None
         raise Transient(f"HTTP {status}: {text[:300]}", wait)
       if CONTEXT_FULL.search(text):
