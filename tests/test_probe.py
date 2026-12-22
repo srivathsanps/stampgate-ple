@@ -125,3 +125,43 @@ def test_csv_rows_off_the_header_fail_inside_an_archive(tmp_path):
   rows = gate(archive)
   assert [s for s, m in rows if "wire_schedule.csv" in m] == ["fail"]
   assert "rows 2" in rows[0][1] and not any("ok.csv" in m for _, m in rows)
+
+
+@pytest.fixture(name="drawing")
+def make_drawing(tmp_path):
+  ezdxf = pytest.importorskip("ezdxf")
+  doc = ezdxf.new("R2018", setup=True)
+  doc.header["$INSUNITS"] = 2
+  doc.layers.add("E-RTE-B01")
+  doc.layers.add("OLD").off()
+  block = doc.blocks.new("PANEL")
+  block.add_circle((0, 0), 1)
+  block.add_attdef("NAME", (0, -2))
+  msp = doc.modelspace()
+  msp.add_lwpolyline([(0, 0, 0), (10, 0, 1), (10, 10, 0)], format="xyb", dxfattribs={"layer": "E-RTE-B01"})
+  msp.add_line((0, 0), (3, 4), dxfattribs={"layer": "E-RTE-B01"})
+  msp.add_mtext("{\\fArial|b1;Feeder} F-2\\P%%c 2 in", dxfattribs={"insert": (1, 50)})
+  msp.add_text("old note", dxfattribs={"layer": "OLD"}).set_placement((0, 60))
+  msp.add_blockref("PANEL", (20, 20)).add_auto_attribs({"NAME": "LP-1A"})
+  msp.add_linear_dim(base=(0, -5), p1=(0, 0), p2=(10, 0)).render()
+  doc.paperspace("Layout1").add_text("SHEET E-601 REV 4").set_placement((100, 10))
+  path = tmp_path / "plan.dxf"
+  doc.saveas(path)
+  return path
+
+
+def test_dxf_reads_as_layers_text_blocks_and_lengths(drawing):
+  text = probe("read", drawing, 1, 400)
+  assert "units feet" in text
+  assert "E-RTE-B01: LINE 1, LWPOLYLINE 1, length 30.708" in text  # a bulge is an arc
+  assert "OLD (off): TEXT 1" in text
+  assert text.index("old note") < text.index("Feeder F-2 / \u00d8 2 in") < text.index("SHEET E-601 REV 4")
+  assert "paper 0: SHEET E-601 REV 4" in text and "block 'PANEL' | NAME=LP-1A" in text
+  assert "measures 10" in text
+
+
+def test_dxf_layouts_render(drawing, tmp_path):
+  pytest.importorskip("pymupdf")
+  assert "model space" in probe("render", drawing, 1, 110, 0, 0, 1, 1, tmp_path / "m.png")
+  assert "Layout1" in probe("render", drawing, 2, 110, 0, 0, 1, 1, tmp_path / "p.png")
+  assert (tmp_path / "m.png").read_bytes()[:4] == b"\x89PNG"

@@ -37,6 +37,8 @@ Engineering offices solved this problem long ago: the person who did the calcula
 
 **The brief, checked by machine.** Graders match sheet names, column headers, keys and layer names exactly. The harness collects every name that the brief writes in code style and searches the delivered files for it, inside archives and workbooks too. Paths and input file names are left out. A missing name comes back once as a warning; the engineer fixes it or confirms that it does not belong in the file.
 
+**The folder the brief names.** In 13 of the 29 dev briefs, the brief names a working folder below the container's own and the one file to hand in (`…/output/submission.zip`). Our first real run resolved `output/submission.zip` against the container's folder and wrote to a path that no grader reads. The organisers' graders already accept a doubled path (`/filesystem/filesystem/…`) for four tasks, a trace of the same slip by earlier agents. Stampgate now resolves relative paths, shell commands and prompts against the folder the brief names, and declares the named file before the model starts, so the gate tests the file that is graded.
+
 **The ratchet.** An accepted version is saved. If the brief asks for the cheapest or smallest design, optimisation starts only now. Because checks address the files through a variable, the same ledger can score any saved version, and the best one ships.
 
 **Failures that do not end the job.** A refused model request restarts the conversation from the brief, the ledger and the files on disk, and the run continues. The baseline lost a whole task when its agent stopped mid-sentence. Here, only `finish` ends a job, and a deadline ends it with a clean hand-in.

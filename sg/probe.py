@@ -4,7 +4,7 @@
 Standard library only; better extractors are used when the container has them.
 
   probe.py inventory ROOT...        list project files with revision hints
-  probe.py read PATH [START COUNT]  any document as numbered text lines
+  probe.py read PATH [START COUNT]  any document (DXF too) as numbered text lines
   probe.py render PATH PAGE DPI X0 Y0 X1 Y1 OUT   a page or region as PNG
   probe.py gate PATH...             structural defects of deliverables, JSON
   probe.py digest PATH...           content digest of deliverables, JSON
@@ -193,6 +193,265 @@ def pdf_lines(path):
   return out
 
 
+def dxf_pairs(text):
+  """(group code, value) pairs of an ASCII DXF; resynchronises on a stray line."""
+  lines = text.splitlines()
+  i = 0
+  while i + 1 < len(lines):
+    try:
+      code = int(lines[i].strip())
+    except ValueError:
+      i += 1
+      continue
+    yield code, lines[i + 1].strip()
+    i += 2
+
+
+def dxf_text(value):
+  """Plain text of a TEXT or MTEXT value, without formatting codes."""
+  s = re.sub(r"\\U\+([0-9A-Fa-f]{4})", lambda m: chr(int(m.group(1), 16)), value)
+  s = s.replace("\\P", " / ").replace("\\~", " ").replace("\\\\", "\x00")
+  s = re.sub(r"\\S([^;]*);", lambda m: re.sub(r"[\^#/]", "/", m.group(1)), s)
+  s = re.sub(r"\\[ACcFfHQTWp][^;]*;", "", s)
+  s = re.sub(r"\\[LlOoKkNX]", "", s).replace("\\{", "\x01").replace("\\}", "\x02")
+  s = s.replace("{", "").replace("}", "").replace("\x00", "\\").replace("\x01", "{").replace("\x02", "}")
+  for code, char in (("%%c", "\u00d8"), ("%%d", "\u00b0"), ("%%p", "\u00b1"), ("%%u", ""), ("%%o", "")):
+    s = re.sub(re.escape(code), char, s, flags=re.I)
+  return " ".join(s.split())
+
+
+def dxf_entities(pairs):
+  """Yields entities as dicts: type, codes [(code, value)], space, block, and their
+  vertices / attributes folded in (POLYLINE+VERTEX, INSERT+ATTRIB)."""
+  section, block, ent, owner, header, var = None, None, None, None, {}, None
+  for code, value in pairs:
+    if code == 0:
+      if ent is not None:
+        if ent["type"] in ("VERTEX", "ATTRIB") and owner is not None:
+          owner["children"].append(ent)
+        else:
+          yield ent
+      ent = None
+      if value == "SECTION":
+        section = "?"
+      elif value == "ENDSEC":
+        section = None
+      elif value == "EOF":
+        break
+      elif value == "BLOCK":
+        block = "?"
+      elif value == "ENDBLK":
+        block = None
+      elif value == "SEQEND":
+        owner = None
+      elif section in ("ENTITIES", "BLOCKS", "TABLES"):
+        ent = {"type": value, "codes": [], "children": [], "block": block, "section": section}
+        if value in ("POLYLINE", "INSERT"):
+          owner = ent
+        elif value not in ("VERTEX", "ATTRIB"):
+          owner = None
+    elif section == "?" and code == 2:
+      section = value
+    elif section == "HEADER":
+      if code == 9:
+        var = value
+      elif var:
+        header.setdefault(var, []).append((code, value))
+    elif block == "?" and code == 2:
+      block = value
+    elif ent is not None:
+      ent["codes"].append((code, value))
+  if ent is not None:
+    yield ent
+  yield {"type": "$HEADER", "header": header}
+
+
+def _g(ent, code, default=None, cast=str):
+  for c, v in ent["codes"]:
+    if c == code:
+      try:
+        return cast(v)
+      except ValueError:
+        return default
+  return default
+
+
+def _pts(ent):
+  """Vertices [(x, y, bulge)] of a polyline, LWPOLYLINE or old-style POLYLINE."""
+  if ent["type"] == "POLYLINE":
+    return [(_g(v, 10, 0.0, float), _g(v, 20, 0.0, float), _g(v, 42, 0.0, float)) for v in ent["children"]]
+  pts = []
+  for c, v in ent["codes"]:
+    try:
+      if c == 10:
+        pts.append([float(v), 0.0, 0.0])
+      elif c == 20 and pts:
+        pts[-1][1] = float(v)
+      elif c == 42 and pts:
+        pts[-1][2] = float(v)
+    except ValueError:
+      continue
+  return [tuple(p) for p in pts]
+
+
+def _length(pts, closed):
+  import math
+  total = 0.0
+  ring = pts + pts[:1] if closed and len(pts) > 2 else pts
+  for (x0, y0, b), (x1, y1, _) in zip(ring, ring[1:]):
+    chord = math.hypot(x1 - x0, y1 - y0)
+    if b:
+      theta = 4 * math.atan(abs(b))
+      total += chord * theta / (2 * math.sin(theta / 2)) if theta else chord
+    else:
+      total += chord
+  return total
+
+
+def dxf_lines(data):
+  """A drawing as text: header, layers with counts and lengths, every text in
+  reading order with its position, block references with attributes, dimensions,
+  and the geometry by layer."""
+  import math
+  try:
+    text = data.decode("utf-8")
+  except UnicodeDecodeError:
+    text = data.decode("cp1252", "replace")
+  if text.startswith("AutoCAD Binary DXF"):
+    return ["(binary DXF: read it with ezdxf in bash)"]
+  ents = list(dxf_entities(dxf_pairs(text)))
+  header = ents.pop()["header"]
+  n = lambda v: ("%.4f" % v).rstrip("0").rstrip(".") or "0"
+  units = {0: "unitless", 1: "inches", 2: "feet", 4: "mm", 5: "cm", 6: "m"}
+  u = next((int(v) for c, v in header.get("$INSUNITS", []) if c == 70 and v.lstrip("-").isdigit()), None)
+  out = ["=== DXF %s, units %s; a structured reading by the harness (raw group codes: cat the file)" % (
+      next((v for c, v in header.get("$ACADVER", []) if c == 1), "?"),
+      units.get(u, "not stated") if u is not None else "not stated")]
+  ext = [dict(header.get(k, [])) for k in ("$EXTMIN", "$EXTMAX")]
+  if all(e.get(10) and e.get(20) and abs(float(e[10])) < 1e19 for e in ext):
+    out.append("extents (%s, %s) to (%s, %s)" % (ext[0][10], ext[0][20], ext[1][10], ext[1][20]))
+  layers = {}
+  for e in ents:
+    if e["section"] == "TABLES" and e["type"] == "LAYER":
+      color, flags = _g(e, 62, 7, int), _g(e, 70, 0, int)
+      state = ", ".join(s for s, on in (("off", color < 0), ("frozen", flags & 1), ("locked", flags & 4)) if on)
+      layers[_g(e, 2, "?")] = {"note": state, "count": {}, "length": 0.0}
+  drawn = [e for e in ents if e["section"] in ("ENTITIES", "BLOCKS") and e["type"] not in ("ENDBLK", "BLOCK")]
+  paper = lambda e: _g(e, 67, 0, int) == 1 or (e["block"] or "").lower().startswith("*paper_space")
+  shown = [e for e in drawn if e["block"] is None or paper(e)]  # what the sheets show directly
+  texts, inserts, dims, geometry = [], [], [], {}
+  for e in shown:
+    kind, layer = e["type"], _g(e, 8, "0")
+    info = layers.setdefault(layer, {"note": "not in layer table", "count": {}, "length": 0.0})
+    info["count"][kind] = info["count"].get(kind, 0) + 1
+    x, y = _g(e, 10, 0.0, float), _g(e, 20, 0.0, float)
+    where = "paper" if paper(e) else "model"
+    if kind in ("TEXT", "MTEXT", "ATTDEF"):
+      body = "".join(v for c, v in e["codes"] if c == 3) + (_g(e, 1, "") or "")
+      if kind == "ATTDEF":
+        body = "attribute %s default %r" % (_g(e, 2, "?"), body)
+      if body.strip():
+        texts.append((where, -y, x, "(%s, %s) %s %s: %s" % (n(x), n(y), where, layer, dxf_text(body))))
+    elif kind == "INSERT":
+      attrs = "; ".join("%s=%s" % (_g(a, 2, "?"), dxf_text(_g(a, 1, "") or "")) for a in e["children"])
+      scale = (_g(e, 41, 1.0, float), _g(e, 42, 1.0, float))
+      inserts.append("(%s, %s) %s %s: block %r%s%s%s" % (
+          n(x), n(y), where, layer, _g(e, 2, "?"),
+          "" if scale == (1.0, 1.0) else " scale %s x %s" % (n(scale[0]), n(scale[1])),
+          " rotated %s deg" % n(_g(e, 50, 0.0, float)) if _g(e, 50, 0.0, float) else "",
+          " | " + attrs if attrs else ""))
+    elif kind == "DIMENSION":
+      shown_text = dxf_text(_g(e, 1, "") or "")
+      measured = _g(e, 42, None, float)
+      if measured is None and _g(e, 13) is not None and _g(e, 14) is not None:
+        measured = math.hypot(_g(e, 14, 0.0, float) - _g(e, 13, 0.0, float),
+                              _g(e, 24, 0.0, float) - _g(e, 23, 0.0, float))
+      dims.append("(%s, %s) %s: measures %s%s" % (
+          n(_g(e, 11, x, float)), n(_g(e, 21, y, float)), layer,
+          n(measured) if measured is not None else "?",
+          "" if shown_text in ("", "<>") else ", shows %r" % shown_text))
+    else:
+      length, desc = None, None
+      if kind == "LINE":
+        x1, y1 = _g(e, 11, 0.0, float), _g(e, 21, 0.0, float)
+        length = math.hypot(x1 - x, y1 - y)
+        desc = "LINE (%s, %s) to (%s, %s)" % (n(x), n(y), n(x1), n(y1))
+      elif kind in ("LWPOLYLINE", "POLYLINE"):
+        pts, closed = _pts(e), bool(_g(e, 70, 0, int) & 1)
+        length = _length(pts, closed)
+        coords = " ".join("(%s, %s)" % (n(p[0]), n(p[1])) for p in pts[:12])
+        desc = "%s %d points%s: %s%s" % (kind, len(pts), ", closed" if closed else "", coords,
+                                          " ..." if len(pts) > 12 else "")
+      elif kind == "ARC":
+        r, a0, a1 = _g(e, 40, 0.0, float), _g(e, 50, 0.0, float), _g(e, 51, 0.0, float)
+        length = r * math.radians((a1 - a0) % 360 or 360)
+        desc = "ARC centre (%s, %s) r %s from %s to %s deg" % (n(x), n(y), n(r), n(a0), n(a1))
+      elif kind == "CIRCLE":
+        desc = "CIRCLE centre (%s, %s) r %s" % (n(x), n(y), n(_g(e, 40, 0.0, float)))
+      if length is not None:
+        info["length"] += length
+        desc += ", length %s" % n(length)
+      if desc:
+        geometry.setdefault(layer, []).append(desc)
+  out.append("=== layers: name, state, entities, total length of lines, polylines and arcs")
+  for name in sorted(layers):
+    info = layers[name]
+    counts = ", ".join("%s %d" % kv for kv in sorted(info["count"].items())) or "empty"
+    out.append("%s%s: %s%s" % (name, " (%s)" % info["note"] if info["note"] else "", counts,
+                               ", length %s" % n(info["length"]) if info["length"] else ""))
+  out.append("=== text, top to bottom and left to right: (x, y) space layer: text")
+  out += [t[3] for t in sorted(texts)]
+  if inserts:
+    out.append("=== block references: (x, y) space layer: block, attributes")
+    out += inserts
+  if dims:
+    out.append("=== dimensions: (text position) layer: measured value")
+    out += dims
+  used = {_g(e, 2) for e in shown if e["type"] == "INSERT"}
+  defined = {}
+  for e in drawn:
+    if e["block"] and not e["block"].startswith("*"):
+      d = defined.setdefault(e["block"], [0, []])
+      d[0] += 1
+      if e["type"] in ("TEXT", "MTEXT", "ATTDEF"):
+        d[1].append(dxf_text(_g(e, 2 if e["type"] == "ATTDEF" else 1, "") or ""))
+  if defined:
+    out.append("=== block definitions: name, entities, the text or attribute tags inside")
+    out += ["%s: %d entities%s" % (k, v[0], "; " + ", ".join(t for t in v[1] if t)[:300] if v[1] else "")
+            for k, v in sorted(defined.items()) if k in used or v[1]]
+  out.append("=== geometry by layer (first 40 per layer)")
+  for layer in sorted(geometry):
+    rows = geometry[layer]
+    out += ["%s %s" % (layer, r) for r in rows[:40]]
+    if len(rows) > 40:
+      out.append("%s ... %d more" % (layer, len(rows) - 40))
+  return out
+
+
+def dxf_pdf(path, page):
+  """Draws a DXF layout (1 = model space, 2.. = the paper layouts) as a PDF."""
+  try:
+    import ezdxf
+    from ezdxf.addons.drawing import Frontend, RenderContext, config, layout, pymupdf
+  except ImportError:
+    sys.exit("no DXF renderer here (needs ezdxf and pymupdf); read gives the text, blocks and geometry")
+  doc = ezdxf.readfile(path)
+  names = [name for name in doc.layout_names_in_taborder() if name.lower() != "model"]
+  sheets = [doc.modelspace()] + [doc.paperspace(name) for name in names]
+  if not 1 <= page <= len(sheets):
+    sys.exit("layout %d of %d does not exist (1 = model space, then %s)" % (page, len(sheets), ", ".join(names) or "no paper layouts"))
+  backend = pymupdf.PyMuPdfBackend()
+  cfg = config.Configuration(background_policy=config.BackgroundPolicy.WHITE,
+                             color_policy=config.ColorPolicy.BLACK)
+  Frontend(RenderContext(doc), backend, config=cfg).draw_layout(sheets[page - 1])
+  data = backend.get_pdf_bytes(layout.Page(0, 0, layout.Units.mm), settings=layout.Settings(fit_page=True))
+  out = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
+  out.write(data)
+  out.close()
+  print("layout %d of %d: %s" % (page, len(sheets), (["model space"] + names)[page - 1]))
+  return out.name
+
+
 def lines_of(path):
   ext = os.path.splitext(path)[1].lower()
   if ext == ".pdf":
@@ -201,6 +460,8 @@ def lines_of(path):
     return sorted(os.listdir(path))
   with open(path, "rb") as f:
     data = f.read()
+  if ext == ".dxf":
+    return dxf_lines(data)
   if ext in (".docx", ".docm"):
     return docx_lines(data)
   if ext in (".xlsx", ".xlsm"):
@@ -273,6 +534,8 @@ def render(path, page, dpi, box, out):
     if not made:
       sys.exit("cannot convert %s to a page image here" % path)
     path, ext = made[0], ".pdf"
+  if ext == ".dxf":
+    path, ext, page = dxf_pdf(path, page), ".pdf", 1
   try:
     import pymupdf as fitz
   except ImportError:
@@ -280,6 +543,12 @@ def render(path, page, dpi, box, out):
       import fitz
     except ImportError:
       fitz = None
+  if ext in (".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"):
+    try:
+      import PIL  # a picture keeps its own pixels
+      fitz = None
+    except ImportError:
+      pass
   if fitz:
     doc = fitz.open(path)
     if not 1 <= page <= len(doc):

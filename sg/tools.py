@@ -42,7 +42,9 @@ READ = tool(
     "read",
     "Read any document as numbered text lines: text, PDF (with page marks),"
     " DOCX (with tables, headers, comments, deleted text), XLSX (values and"
-    " formulas of every sheet, hidden ones included), PPTX, EML, ZIP listing.",
+    " formulas of every sheet, hidden ones included), PPTX, EML, ZIP listing,"
+    " DXF (layers with states and total lengths, every text with its position,"
+    " block references with attributes, dimensions, geometry by layer).",
     ["path"],
     path=text("File path."),
     start=whole("First line to show (default 1)."),
@@ -50,7 +52,8 @@ READ = tool(
 )
 VIEW = tool(
     "view",
-    "Look at a page of a PDF, an image, or an Office file as a picture. Use"
+    "Look at a page of a PDF, an image, an Office file or a DXF drawing as a"
+    " picture (for DXF, page 1 is model space and 2.. the paper layouts). Use"
     " region to zoom into a drawing: fractions of the page from the top left.",
     ["path"],
     path=text("File path."),
