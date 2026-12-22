@@ -114,3 +114,14 @@ def test_names_are_found_inside_archives_and_workbooks(book, tmp_path):
   wanted.write_text(json.dumps(["Loads", "item", "S-DECK-ZONE", "calc.xlsx", "Diaphragm", "zone id"]))
   missing = json.loads(probe("names", wanted, z))
   assert missing == ["Diaphragm", "zone id"]
+
+
+def test_csv_rows_off_the_header_fail_inside_an_archive(tmp_path):
+  bad = "circuit,class,length\nB-01,Raceway, interior,50\nB-02,\"Raceway, interior\",60\n"
+  archive = tmp_path / "submission.zip"
+  with zipfile.ZipFile(archive, "w") as z:
+    z.writestr("wire_schedule.csv", bad)
+    z.writestr("ok.csv", "a,b\n1,\"x, y\"\n")
+  rows = gate(archive)
+  assert [s for s, m in rows if "wire_schedule.csv" in m] == ["fail"]
+  assert "rows 2" in rows[0][1] and not any("ok.csv" in m for _, m in rows)

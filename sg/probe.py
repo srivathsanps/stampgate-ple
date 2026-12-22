@@ -350,11 +350,14 @@ def defects(name, data, depth=0):
     elif ext in (".csv", ".tsv"):
       text = data.decode("utf-8-sig")
       rows = [r for r in csv.reader(io.StringIO(text), delimiter="\t" if ext == ".tsv" else ",") if r]
-      widths = {len(r) for r in rows}
       if len(rows) < 2:
         found.append(("warn", "%s has no data rows" % name))
-      if len(widths) > 1:
-        found.append(("warn", "%s: rows differ in column count %s" % (name, sorted(widths)[:5])))
+      off = [n + 1 for n, r in enumerate(rows) if n and len(r) != len(rows[0])]
+      if off:
+        # a reader by header (csv.DictReader, pandas) shifts or rejects these rows
+        found.append(("fail", "%s: %d rows do not have the header's %d columns (rows %s); quote fields "
+                      "that contain the delimiter, or write the file with the csv module" %
+                      (name, len(off), len(rows[0]), ", ".join(map(str, off[:5])))))
     elif ext == ".pdf":
       if not data.startswith(b"%PDF") or b"%%EOF" not in data[-2048:]:
         found.append(("fail", "%s is not a complete PDF" % name))
