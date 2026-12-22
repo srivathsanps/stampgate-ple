@@ -35,7 +35,11 @@ Engineering offices solved this problem long ago: the person who did the calcula
 
 **The blind checker** is a fresh context with the brief and the project files. While the deliverables are locked, it works out which documents govern, the binding limits and the expected results. Only then may it compare. It also settles the readings that the engineer had to choose. Its comments are advice: the engineer must open the cited source and may rebut.
 
+**The brief, checked by machine.** Graders match sheet names, column headers, keys and layer names exactly. The harness collects every name that the brief writes in code style and searches the delivered files for it, inside archives and workbooks too. Paths and input file names are left out. A missing name comes back once as a warning; the engineer fixes it or confirms that it does not belong in the file.
+
 **The ratchet.** An accepted version is saved. If the brief asks for the cheapest or smallest design, optimisation starts only now. Because checks address the files through a variable, the same ledger can score any saved version, and the best one ships.
+
+**Failures that do not end the job.** A refused model request restarts the conversation from the brief, the ledger and the files on disk, and the run continues. The baseline lost a whole task when its agent stopped mid-sentence. Here, only `finish` ends a job, and a deadline ends it with a clean hand-in.
 
 ## 3. One task, next to a licensed engineer
 

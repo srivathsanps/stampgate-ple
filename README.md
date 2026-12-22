@@ -25,6 +25,8 @@ they ended without writing any file.
 | The check repeats the misreading | A fresh context derives the facts first, with the deliverables locked |
 | Optimising breaks a hard limit | Compliant versions are saved; the best one ships |
 | Workbooks with formulas but no values | The gate opens every file, inside archives as well |
+| A sheet, header or key named in the brief is missing | Every name the brief writes in code style is searched for in the files |
+| The model endpoint refuses a request mid-task | The conversation restarts from the brief, the ledger and the files |
 
 ## Files
 
