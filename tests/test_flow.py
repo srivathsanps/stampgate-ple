@@ -178,9 +178,9 @@ def test_ends_before_the_deadline():
   assert seen["done"] and time.monotonic() - begin < 70
 
 
-@pytest.mark.parametrize("cost, checked", [("1", False), ("1.4", True)])
-def test_running_out_of_money_still_ends_with_a_summary(cost, checked):
-  """The engineer never finishes in its stage; the reserve buys a hand-in."""
+@pytest.mark.parametrize("cost", ["1", "1.4"])
+def test_running_out_of_money_still_ends_with_a_summary(cost):
+  """The engineer never finishes in its stage; the rest buys a hand-in, unchecked."""
   state = {"n": 0}
 
   def script(view):
@@ -191,13 +191,15 @@ def test_running_out_of_money_still_ends_with_a_summary(cost, checked):
       return {**say("", DECLARE, items(), write("load=12\ncost=1\n")), "tokens": 200_000}
     if state["n"] <= 3:
       return {**say("", ("bash", {"command": f"echo {state['n']}"})), "tokens": 200_000}
-    state["asked"] = "almost over" in view["raw"]
+    state["asked"] = "almost over" in view["raw"] or "not handed in yet" in view["raw"]
     return say("", finish("Late but complete."))
 
   seen = play(script, env={"SG_MAX_COST": cost, "SG_IMPROVE": "0"})
   assert state["asked"] and seen["done"].startswith("Late but complete.")
   assert content(seen) == "load=12\ncost=1\n"
-  assert any(v["role"] == "checker" for v in seen["views"]) == checked
+  assert not any(v["role"] == "checker" for v in seen["views"])
+  assert any("not handed in yet" in v["last"] for v in seen["views"])
+  assert '"late": 1' in [t for t in seen["log"] if t.startswith("stampgate: ")][0]
 
 
 def test_a_refused_conversation_is_restarted():
@@ -365,6 +367,40 @@ def test_stated_paths_are_read_from_the_brief():
   assert stated(lv, "/filesystem") == ("/filesystem/x__y__blind", "/filesystem/x__y__blind/output/submission.zip")
   assert stated("Draft our reply to her as a Word letter.", "/filesystem") == ("", "")
   assert stated("You are working in `/app`. Write the deliverable to `/out`.", "/") == ("", "")
+
+
+def test_checker_is_paced_and_its_facts_are_not_lost():
+  """A checker that never compares still hands its blind facts to the engineer."""
+  got = {}
+
+  def checker(view):
+    if "Half of the check is used" in view["last"] and "blind" not in got:
+      got["blind"] = True
+      rows = [{"topic": "load", "expected": "12 kN", "source": "S-1"}]
+      return say("", ("blind_findings", {"findings": json.dumps(rows)}))  # JSON text
+    got["last_call"] = got.get("last_call") or "almost out of time" in view["last"]
+    return say("", ("bash", {"command": "echo reading"}))
+
+  def compare(view):
+    got["facts"] = view["last"]
+    return say("", finish("Compared."))
+
+  engineer = steps([say("", DECLARE, items(), write("load=12\ncost=1\n")), say("", finish()), compare])
+  seen = play(lambda v: checker(v) if v["role"] == "checker" else engineer(v))
+  assert got["blind"] and got["last_call"]
+  assert "ran out of time before comparing" in got["facts"] and "load: 12 kN [S-1]" in got["facts"]
+  stats = [t for t in seen["log"] if t.startswith("stampgate: ")][0]
+  assert '"hurried": 1' in stats and '"uncompared": 1' in stats and '"blind": 1' in stats
+  assert seen["done"].startswith("Compared.")
+
+
+def test_an_empty_ledger_is_pointed_out():
+  seen = play(steps([say("", DECLARE, write("load=12\ncost=1\n"))]
+                    + [say("", ("bash", {"command": f"echo {i}"})) for i in range(15)]
+                    + [say("", items(), finish())], CLEAN))
+  shown = [i for i, v in enumerate(seen["views"]) if "ledger is still empty" in v["last"]]
+  assert shown == [15], shown
+  assert seen["done"].startswith("Done")
 
 
 def test_no_task_names_in_the_harness():

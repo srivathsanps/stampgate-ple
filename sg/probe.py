@@ -689,6 +689,7 @@ def texts(name, data, depth=0):
       for sheet, _, cells in xlsx_sheets(data):
         yield sheet
         yield "\n".join(str(v) for _, _, v in cells if v is not None)
+        yield "\n".join(f for _, f, _ in cells if f)  # a brief may name the functions to use
     elif ext in (".docx", ".docm"):
       yield "\n".join(docx_lines(data))
     elif ext == ".zip" and depth < 2:

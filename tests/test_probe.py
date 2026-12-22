@@ -165,3 +165,12 @@ def test_dxf_layouts_render(drawing, tmp_path):
   assert "model space" in probe("render", drawing, 1, 110, 0, 0, 1, 1, tmp_path / "m.png")
   assert "Layout1" in probe("render", drawing, 2, 110, 0, 0, 1, 1, tmp_path / "p.png")
   assert (tmp_path / "m.png").read_bytes()[:4] == b"\x89PNG"
+
+
+def test_names_include_the_functions_a_workbook_uses(tmp_path):
+  wb = openpyxl.Workbook()
+  wb.active.append([1, 2, "=SUMPRODUCT(A1:B1)"])
+  wb.save(tmp_path / "calc.xlsx")
+  wanted = tmp_path / "names.json"
+  wanted.write_text(json.dumps(["SUMPRODUCT", "VLOOKUP"]))
+  assert json.loads(probe("names", wanted, tmp_path / "calc.xlsx")) == ["VLOOKUP"]

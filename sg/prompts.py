@@ -139,6 +139,27 @@ another percent."""
 NOT_FINISHED = """You ended your turn without calling `finish`, so the job is still open.{state}
 Continue with the next step. When the deliverables are complete, call `finish`."""
 
+NO_LEDGER = """
+[harness] The requirement ledger is still empty. Register the requirements you have read so far with `require`, \
+each with its source, value and a check; the rest as you read them."""
+
+BLIND_NOW = """[harness] Half of the check is used. Submit `blind_findings` now with what you have established, \
+then compare."""
+
+CHECKER_LAST = """[harness] The check is almost out of time. In this reply, submit {what} with what you have found \
+so far."""
+
+UNCOMPARED = """INDEPENDENT CHECK. A checker worked out these facts from the sources without seeing your work, and ran \
+out of time before comparing them with your deliverables:
+
+{findings}
+
+Compare each with your deliverables. Where they differ, open the cited source and decide who is right; the checker \
+can be wrong. Correct what is wrong everywhere it reaches, register it with `require`, then call `finish`."""
+
+NOT_HANDED_IN = """[harness] The job is not handed in yet, and {left} of its budget remains. Complete the \
+deliverables on disk, make them consistent, then call `finish`."""
+
 FLOOR = """
 [harness] {spent} of your time is used and none of the declared deliverables exists on disk. Write a complete first \
 version of every deliverable now, with your best current values, and refine it afterwards."""

@@ -88,6 +88,9 @@ class Agent:
     self.tool_turns = 0
     self.restarts = 0
     self.repeats: dict[str, int] = {}
+    # what to say near the end of a stage, and between (the checker's split)
+    self.last_call: Any = lambda: prompts.LAST_CALL
+    self.pace: Any = lambda turn: None
 
   def say(self, text: str) -> None:
     last = self.turns[-1]
@@ -106,17 +109,21 @@ class Agent:
     """
     job, idle, warned, grace = self.job, 0, False, 3
     self.finished = False
-    for _ in range(max_turns):
+    for turn in range(max_turns):
       left = job.left(end)
       if left <= 0:
         return
-      if left < 0.12 and not warned:
+      if (left < 0.12 or turn >= max_turns - 4) and not warned:
         warned = True
-        self.say(prompts.LAST_CALL)
+        self.say(self.last_call())
       elif warned:
         grace -= 1
         if grace < 0 and left < 0.05:
           return
+      else:
+        note = self.pace(turn)
+        if note:
+          self.say(note)
       try:
         reply = await job.model.ask(
             self.system, self.turns, self.schema, max_output(job.model.name),
@@ -275,13 +282,15 @@ class Job:
     self.refusals = 0
     self.blind: list[Any] | None = None
     self.defects: list[Any] = []
+    self.verdict = False
     self.exists = False
     self.small = False
     self.notes: list[str] = []
     # counts for the writeup; never task content
     self.stats: dict[str, Any] = {
         "refused": 0, "vacuous": 0, "lint": 0, "restored": 0, "compactions": 0,
-        "restarts": 0, "blind": 0, "defects": 0, "tool_errors": 0,
+        "restarts": 0, "blind": 0, "defects": 0, "tool_errors": 0, "late": 0,
+        "hurried": 0, "uncompared": 0,
         "pinned": bool(self.office.pinned),
         "tools": {},  # calls per role and tool name, e.g. "e.bash"
     }
@@ -306,9 +315,13 @@ class Job:
   async def footer(self, agent: Agent) -> str:
     minutes = max(self.total - (time.monotonic() - self.start), 0) / 60
     text = f"\n[{minutes:.0f} min left]"
-    if agent.name != "engineer" or self.exists:
+    if agent.name != "engineer":
       return text
     n = agent.tool_turns
+    if GATE and not self.small and not self.office.ledger.items and n and n % 15 == 0:
+      text += prompts.NO_LEDGER
+    if self.exists:
+      return text
     if not self.office.paths:
       if n % 12 == 0:
         text += prompts.NO_PATHS
@@ -465,19 +478,18 @@ class Job:
 
   async def checker_tool(self, agent: Agent, call: llm.Call) -> dict[str, Any] | str:
     if call.name == "blind_findings":
-      rows = call.args.get("findings")
-      if not isinstance(rows, list) or not rows:
-        return "error: findings must be a non-empty list"
+      rows = [r for r in listed(call.args.get("findings")) if isinstance(r, dict)]
+      if not rows:
+        return "error: findings must be a non-empty list of objects"
       self.blind = rows
       self.stats["blind"] = len(rows)
       return self.comparison()
     if call.name == "verdict":
       if self.blind is None:
         return "error: submit blind_findings first"
-      rows = call.args.get("defects")
-      self.defects = [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+      self.defects = [r for r in listed(call.args.get("defects")) if isinstance(r, dict)]
       self.stats["defects"] = len(self.defects)
-      agent.finished = True
+      self.verdict = agent.finished = True
       return "received"
     if self.blind is None and self.peeks(call.args):
       return ("error: stage 1 is blind. This call reaches the engineer's files."
@@ -528,7 +540,20 @@ class Job:
       self.blind = []  # nothing is held back
       first += "\n\n" + self.comparison()
     agent = Agent(self, "checker", system, first, schema)
-    await agent.run(self.checker_tool, CHECKER_END, CHECKER_TURNS + 15)
+    turns, start = CHECKER_TURNS + 15, self.used()
+    agent.last_call = lambda: prompts.CHECKER_LAST.format(
+        what="`blind_findings` and then `verdict`" if self.blind is None else "`verdict`")
+
+    def pace(turn: int) -> str | None:
+      # Stage 1 may use half of the check; the comparison is what pays.
+      half = turn >= turns // 2 or self.used() >= start + 0.5 * (CHECKER_END - start)
+      if self.blind is None and half and not self.stats.get("hurried"):
+        self.stats["hurried"] = 1
+        return prompts.BLIND_NOW
+      return None
+
+    agent.pace = pace
+    await agent.run(self.checker_tool, CHECKER_END, turns)
     if saved and before and await office.digests() != before:
       await office.restore(saved)
       await self.session.log("[checker] deliverables were touched; put back")
@@ -564,7 +589,10 @@ class Job:
     engineer = Agent(self, "engineer", system, first, schema)
     try:
       await engineer.run(self.engineer_tool, ENGINEER_END)
-      if CHECKER and not self.small and office.paths and self.left(CHECKER_END) > 0.05:
+      handed_in = engineer.finished
+      # Checking unfinished work would spend what the engineer needs to finish.
+      if (CHECKER and handed_in and not self.small and office.paths
+          and self.left(CHECKER_END) > 0.05):
         await self.check()
       if self.defects:
         self.refusals = 0
@@ -575,10 +603,20 @@ class Job:
             for n, d in enumerate(self.defects, 1)
         )
         engineer.say(prompts.COMMENTS.format(comments=comments))
-      elif not self.summary:
-        # The stage ran out before `finish`: the reserve pays for a clean end.
-        engineer.say(prompts.LAST_CALL)
-      if self.defects or not self.summary:
+      elif handed_in and self.blind and not self.verdict:
+        # The checker ran out before comparing: its facts still reach the engineer.
+        self.stats["uncompared"] = 1
+        facts = "\n".join(
+            f"{n}. {r.get('topic')}: {r.get('expected')} [{r.get('source')}]"
+            for n, r in enumerate(self.blind[:30], 1)
+        )
+        engineer.say(prompts.UNCOMPARED.format(findings=office_lib.clip(facts, 12_000)))
+      elif not handed_in:
+        # The stage ran out before `finish`: the rest of the budget is the
+        # engineer's, with no check in between.
+        self.stats["late"] = 1
+        engineer.say(prompts.NOT_HANDED_IN.format(left=f"{max(self.left(RESPONSE_END), 0):.0%}"))
+      if self.defects or not handed_in or self.stats.get("uncompared"):
         await engineer.run(self.engineer_tool, RESPONSE_END)
       await self.improve(engineer)
     except llm.ModelError as exc:

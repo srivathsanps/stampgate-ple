@@ -65,7 +65,7 @@ Engineering offices solved this problem long ago: the person who did the calcula
 
 The paper finds that a single task varies by 15 points between runs, so differences on few tasks mean little. [FILL: number of repeats, and which differences exceed the spread.]
 
-**What failed.** [FILL: from your runs. Report ideas that did not help, with numbers.]
+**What failed.** The first full harness lost to its own ablation. On six dev tasks with GLM 5.2 and a US$6 cap per task, everything off scored 0.262 and the full harness 0.229. The counters showed why. In two tasks the engineer had not called `finish` when its share of the budget ran out, and the checker started on unfinished work and spent what the engineer needed: one of them shipped a half-done file (0.114 against 0.269). In three tasks the checker submitted its blind findings and then ran out of turns before it compared anything. Three changes followed. The checker now runs only on work that was handed in; it is told to lock its blind findings at half its share; and blind findings that were never compared go to the engineer as facts to check. [FILL: rerun result with these changes.]
 
 ## 5. Other models
 
