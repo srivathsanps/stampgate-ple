@@ -3,9 +3,12 @@
 #
 # Repository secrets (Settings > Secrets and variables > Actions):
 #   HF_TOKEN            read token of an account that accepted the dataset terms
-# and, for model "as-committed" or google-cloud/<id> (Vertex AI):
+# and, for model "as-committed" or google-cloud/<id> (Vertex AI), repository
+# variables (not secrets) for keyless Workload Identity Federation:
 #   VERTEXAI_PROJECT    Google Cloud project id
-#   GCP_SA_KEY          JSON key of a service account with the Vertex AI User role
+#   GCP_WIF_PROVIDER    projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<id>
+#   GCP_SA              service account email with the Vertex AI User role
+# (or the secret GCP_SA_KEY, a JSON key, where an organisation allows keys)
 # or, for model gemini/<id> (Google AI Studio, paid tier: the dataset terms rule
 # out endpoints that train on what they are sent):
 #   GEMINI_API_KEY
@@ -34,6 +37,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 env:
   PLE_REPO: https://github.com/google-research/ple
@@ -101,19 +105,29 @@ jobs:
           data["env"] |= {k: str(v) for k, v in json.loads(os.environ["SETTINGS"]).items()}
           yaml.safe_dump(data, open(path, "w"), sort_keys=False)
           E
+      - name: Sign in to Google Cloud without a key
+        if: vars.GCP_WIF_PROVIDER != ''
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SA }}
+          create_credentials_file: true
       - name: Prepare the endpoint
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          VERTEXAI_PROJECT: ${{ secrets.VERTEXAI_PROJECT }}
+          VERTEXAI_PROJECT: ${{ vars.VERTEXAI_PROJECT || secrets.VERTEXAI_PROJECT }}
           GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
           JUDGE: ${{ inputs.judge_model }}
         run: |
           umask 077
           echo "HF_TOKEN=$HF_TOKEN" > "$RUNNER_TEMP/local.env"
           if grep -q '^model_api: google-cloud/' entry/submission.yaml; then
-            printf '%s' "$GCP_SA_KEY" > "$RUNNER_TEMP/gcp.json"
-            export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/gcp.json"
+            if [ -n "$GCP_SA_KEY" ]; then
+              printf '%s' "$GCP_SA_KEY" > "$RUNNER_TEMP/gcp.json"
+              export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/gcp.json"
+            fi
+            : "${GOOGLE_APPLICATION_CREDENTIALS:?no Google Cloud sign-in: set GCP_WIF_PROVIDER and GCP_SA, or GCP_SA_KEY}"
             export MODEL_PROXY_KEY="$(openssl rand -hex 24)"
             echo "::add-mask::$MODEL_PROXY_KEY"
             nohup ple/kit/model_proxy/start.sh > "$RUNNER_TEMP/proxy.log" 2>&1 &
