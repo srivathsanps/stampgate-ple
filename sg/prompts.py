@@ -89,6 +89,13 @@ with `blind_findings`.
 
 STAGE 2, COMPARE. You will then be asked to open the deliverables and compare."""
 
+CHECKER_SIGHTED = """You are the independent checker in an engineering office. Another engineer has done the job below. \
+Check it against the source documents and the brief.
+
+You work in a Linux container through tools. Working directory: {workdir}. You have about {minutes} minutes and \
+should stay well below {turns} tool calls. You must not modify any project file or deliverable. Keep scratch work in \
+{scratch}.{apps}"""
+
 COMPARE = """Your blind findings are locked in. Now open the deliverables and compare them with your findings and \
 with the brief:
 {listing}

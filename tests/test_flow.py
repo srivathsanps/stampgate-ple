@@ -300,6 +300,29 @@ def test_smoke_task_is_an_errand():
   assert len(seen["views"]) == 1 and seen["done"].startswith("done")
 
 
+def test_sighted_checker_ablation():
+  """SG_BLIND=0: the checker sees the deliverables at once, like a plain reviewer."""
+  got = {}
+
+  def checker(view):
+    got.setdefault("first", view)
+    return say("", ("bash", {"command": "cat out/a.txt"})) if "bash" not in got else say("", ("verdict", {"defects": []}))
+
+  engineer = steps([say("", DECLARE, items(), write("load=12\ncost=1\n")), say("", finish())])
+
+  def script(view):
+    if view["role"] == "checker":
+      reply = checker(view)
+      got["bash"] = True
+      return reply
+    return engineer(view)
+
+  seen = play(script, env={"SG_BLIND": "0"})
+  assert "blind_findings" not in got["first"]["tools"] and "Open the deliverables" in got["first"]["raw"]
+  assert "STAGE 1" not in got["first"]["system"]
+  assert "stage 1 is blind" not in seen["views"][-1]["raw"] and seen["done"].startswith("Done")
+
+
 def test_ablation_switches():
   seen = play(steps([say("", DECLARE, write("x\n")), say("", finish("Plain."))]),
               env={"SG_GATE": "0", "SG_CHECKER": "0", "SG_RATCHET": "0"})

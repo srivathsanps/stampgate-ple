@@ -35,6 +35,9 @@ from sg import tools
 GATE = office_lib.flag("SG_GATE")
 CHECKER = office_lib.flag("SG_CHECKER")
 RATCHET = office_lib.flag("SG_RATCHET")
+# 0 makes the checker look at the deliverables first, like a plain reviewer:
+# the ablation that measures what the blind stage is worth.
+BLIND = office_lib.flag("SG_BLIND")
 IMPROVE = int(office_lib.number("SG_IMPROVE", 1))
 MAX_COST = office_lib.number("SG_MAX_COST", 45)
 # The evaluator keeps its own transcript; ours stays free of task content.
@@ -418,14 +421,7 @@ class Job:
         return "error: findings must be a non-empty list"
       self.blind = rows
       self.stats["blind"] = len(rows)
-      listing = "\n".join(self.office.paths)
-      chosen = "\n".join(
-          f"- {i.id}: {i.text} [{i.source}] Other reading: {i.value or 'not stated'}"
-          for i in self.office.ledger.assumptions()
-      )
-      return prompts.COMPARE.format(
-          listing=listing, summary=self.summary, assumptions=chosen or "(none stated)"
-      )
+      return self.comparison()
     if call.name == "verdict":
       if self.blind is None:
         return "error: submit blind_findings first"
@@ -438,6 +434,17 @@ class Job:
       return ("error: stage 1 is blind. This call reaches the engineer's files."
               " Work from the project sources and submit blind_findings first.")
     return await self.common(call)
+
+  def comparison(self) -> str:
+    chosen = "\n".join(
+        f"- {i.id}: {i.text} [{i.source}] Other reading: {i.value or 'not stated'}"
+        for i in self.office.ledger.assumptions()
+    )
+    text = prompts.COMPARE.format(
+        listing="\n".join(self.office.paths), summary=self.summary,
+        assumptions=chosen or "(none stated)",
+    )
+    return text if BLIND else text.replace("Your blind findings are locked in. Now open", "Open")
 
   def peeks(self, args: dict[str, Any]) -> bool:
     text = json.dumps(args, ensure_ascii=False)
@@ -454,7 +461,7 @@ class Job:
     saved = await office.save()
     before = await office.digests()
     has_apps = bool(self.apps.tools)
-    system = prompts.CHECKER.format(
+    system = (prompts.CHECKER if BLIND else prompts.CHECKER_SIGHTED).format(
         workdir=self.session.workdir,
         minutes=int(self.seconds_left(CHECKER_END) / 60),
         turns=CHECKER_TURNS,
@@ -465,7 +472,12 @@ class Job:
     first = prompts.BRIEF.split("\n\nStart by")[0].format(
         instruction=self.session.instruction, inventory=self.listing
     )
-    schema = [*tools.LOOK, tools.BLIND, tools.VERDICT, *(tools.APPS if has_apps else [])]
+    schema = [*tools.LOOK, tools.VERDICT, *(tools.APPS if has_apps else [])]
+    if BLIND:
+      schema.insert(len(tools.LOOK), tools.BLIND)
+    else:
+      self.blind = []  # nothing is held back
+      first += "\n\n" + self.comparison()
     agent = Agent(self, "checker", system, first, schema)
     await agent.run(self.checker_tool, CHECKER_END, CHECKER_TURNS + 15)
     if saved and before and await office.digests() != before:
