@@ -359,6 +359,30 @@ def test_stated_folder_and_hand_in_are_used():
   assert seen["done"].startswith("Done")
 
 
+def test_checks_see_the_archive_not_loose_files():
+  """A check reads the hand-in zip's content: a stale archive fails though the loose copy passes."""
+  def brief(box):
+    job = f"{box.root}/app/job"
+    return (f"You are working in `{job}`. Write your deliverable to `{job}/output/submission.zip`."
+            "\n\nWrite the load and the cost.")
+
+  def pack(load):
+    return ("bash", {"command": (
+        "cd output && printf 'load=12\\ncost=1\\n' > a.txt && python3 -c \"import zipfile;"
+        f" z=zipfile.ZipFile('submission.zip','w'); z.writestr('a.txt','load={load}\\\\ncost=1\\\\n')\"")})
+
+  seen = play(steps([
+      say("", items(), pack(3)),
+      say("", finish()),
+      say("", pack(12), finish())], CLEAN),
+      instruction=brief, setup=lambda box: box.bash(f"mkdir -p {box.root}/app/job/output"))
+  views = [v["last"] for v in seen["views"]]
+  refused = next(v for v in views if "NOT ACCEPTED YET" in v)
+  assert "R1 fails" in refused and "R2 fails" not in refused
+  assert sum("NOT ACCEPTED YET" in v for v in views) == 1
+  assert seen["done"].startswith("Done")
+
+
 def test_stated_paths_are_read_from_the_brief():
   from sg.office import stated  # pylint: disable=g-import-not-at-top
 

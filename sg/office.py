@@ -120,10 +120,25 @@ class Office:
         self.snaps, self.best = [], ""
       self.paths = good
     listing = "\n".join(self.paths) or "(none)"
-    text = f"Declared:\n{listing}\nChecks see $OUT={self.out}"
+    text = (f"Declared:\n{listing}\nChecks see $OUT: a fresh copy of these files as"
+            f" they sit under {self.out}, each .zip also unpacked beside itself"
+            " (what a grader receives)")
     if self.pinned:
       text += f"\n{self.pinned[0]} is the file the brief asks for; it stays declared."
     return text + ("\n" + "\n".join(notes) if notes else "")
+
+  async def staged(self, base: str = "") -> str:
+    """The folder a check sees as $OUT for one version: what a grader receives,
+    each declared file at its place and a .zip also unpacked beside itself."""
+    plain = base + self.out
+    if not self.paths or not self.python:
+      return plain
+    dest = f"{HOME}/view/{posixpath.basename(base) if base else 'live'}"
+    code, text = await self.probe(
+        "stage", dest, plain, *(base + p for p in self.paths), timeout=300
+    )
+    lines = text.strip().splitlines()
+    return dest if code == 0 and lines and lines[-1] == "staged" else plain
 
   async def digests(self) -> dict[str, str | None]:
     if not self.paths:
@@ -174,7 +189,7 @@ class Office:
   async def score(self, base: str = "", record: bool = False):
     """Scores a version (the live files, or a saved one) on today's ledger."""
     broken, _ = await self.structure(base)
-    result = await self.ledger.verify(base + self.out, record)
+    result = await self.ledger.verify(await self.staged(base), record)
     result.broken = len(broken)
     return result
 

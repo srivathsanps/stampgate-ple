@@ -404,7 +404,7 @@ class Job:
           " (sheet names, headers, keys, layers, ids are matched exactly by"
           " graders): " + ", ".join(missing[:30])
       )
-    await office.ledger.verify(office.out)
+    await office.ledger.verify(await office.staged())
     for i in office.ledger.failures():
       if i.status == "vacuous":
         fails.append(
@@ -573,8 +573,10 @@ class Job:
     system = prompts.ENGINEER.format(
         workdir=office.base,
         minutes=int(self.total / 60),
-        out_note="that holds your deliverables (address them as $OUT/<name>, and"
-        " project inputs by absolute path)",
+        out_note="that holds your deliverables (address them as $OUT/<name>, the"
+        " files inside a .zip as $OUT/<member>, and project inputs by absolute"
+        " path; it is a fresh copy of the declared files, so a check never sees"
+        " a loose file the grader will not receive)",
         scratch=f"{office_lib.HOME}/work",
         apps=prompts.APPS.format(servers=self.apps.summary()) if has_apps else "",
     )

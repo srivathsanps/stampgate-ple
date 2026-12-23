@@ -174,3 +174,25 @@ def test_names_include_the_functions_a_workbook_uses(tmp_path):
   wanted = tmp_path / "names.json"
   wanted.write_text(json.dumps(["SUMPRODUCT", "VLOOKUP"]))
   assert json.loads(probe("names", wanted, tmp_path / "calc.xlsx")) == ["VLOOKUP"]
+
+
+def test_stage_lays_out_what_a_grader_receives(tmp_path):
+  out = tmp_path / "output"
+  out.mkdir()
+  (out / "a.txt").write_text("load=3\n")  # loose and stale: also inside the zip
+  (out / "notes.txt").write_text("scratch\n")  # loose, never declared
+  with zipfile.ZipFile(out / "submission.zip", "w") as z:
+    z.writestr("a.txt", "load=12\n")
+    z.writestr("calc/b.csv", "x,y\n1,2\n")
+    z.writestr("../escape.txt", "no")
+  memo = tmp_path / "memo.txt"
+  memo.write_text("memo\n")
+  dest = tmp_path / "view"
+  printed = probe("stage", dest, tmp_path, out / "submission.zip", memo)
+  assert printed.strip() == "staged"
+  assert (dest / "output" / "a.txt").read_text() == "load=12\n"
+  assert (dest / "output" / "calc" / "b.csv").exists()
+  assert (dest / "output" / "submission.zip").exists()
+  assert (dest / "memo.txt").read_text() == "memo\n"
+  assert not (dest / "output" / "notes.txt").exists()
+  assert not (tmp_path / "escape.txt").exists() and not (dest / "escape.txt").exists()

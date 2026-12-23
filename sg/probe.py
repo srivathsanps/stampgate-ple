@@ -8,6 +8,7 @@ Standard library only; better extractors are used when the container has them.
   probe.py render PATH PAGE DPI X0 Y0 X1 Y1 OUT   a page or region as PNG
   probe.py gate PATH...             structural defects of deliverables, JSON
   probe.py digest PATH...           content digest of deliverables, JSON
+  probe.py stage DEST OUT PATH...   what a grader receives, archives unpacked
 """
 
 import csv
@@ -725,6 +726,49 @@ def names(listing, paths):
   print(json.dumps(missing))
 
 
+STAGE_LIMIT = 300 << 20  # bytes a staged copy may unpack
+
+
+def stage(dest, out, paths):
+  """Lays out what a grader receives: each deliverable at its place under `out`,
+  a .zip also unpacked beside itself. Checks then see the archive's content,
+  not stale loose files. Prints "staged", or nothing when it cannot be built."""
+  import shutil
+  shutil.rmtree(dest, ignore_errors=True)
+  os.makedirs(dest)
+  budget = STAGE_LIMIT
+  for path in paths:
+    if not os.path.exists(path):
+      continue
+    rel = os.path.relpath(path, out)
+    if rel.startswith(".."):
+      return
+    target = os.path.join(dest, rel)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    if path.lower().endswith(".zip") and zipfile.is_zipfile(path):
+      beside = os.path.realpath(os.path.dirname(target))
+      with zipfile.ZipFile(path) as z:
+        for info in z.infolist():
+          spot = os.path.realpath(os.path.join(beside, info.filename))
+          budget -= info.file_size
+          if budget < 0:
+            return
+          if not spot.startswith(beside + os.sep) or info.is_dir():
+            continue
+          os.makedirs(os.path.dirname(spot), exist_ok=True)
+          with z.open(info) as src, open(spot, "wb") as dst:
+            shutil.copyfileobj(src, dst)
+  for path in paths:  # a deliverable itself wins over a member of the same name
+    if not os.path.exists(path):
+      continue
+    target = os.path.join(dest, os.path.relpath(path, out))
+    if os.path.isdir(path):
+      shutil.copytree(path, target, dirs_exist_ok=True)
+    else:
+      shutil.copy2(path, target)
+  print("staged")
+
+
 def digest(paths):
   out = {}
   for path in paths:
@@ -755,3 +799,5 @@ if __name__ == "__main__":
     names(a[0], a[1:])
   elif what == "digest":
     digest(a)
+  elif what == "stage":
+    stage(a[0], a[1], a[2:])

@@ -48,7 +48,7 @@ jobs:
     outputs:
       tasks: ${{ steps.list.outputs.tasks }}
     steps:
-      - run: git clone --depth 1 "$PLE_REPO" ple
+      - run: for i in 1 2 3 4 5; do git clone --depth 1 "$PLE_REPO" ple && break; rm -rf ple; sleep $((i * 20)); done; [ -d ple ]
       - id: list
         env:
           MODE: ${{ inputs.mode }}
@@ -88,7 +88,7 @@ jobs:
           df -h /
       - uses: astral-sh/setup-uv@v5
       - run: |
-          git clone --depth 1 "$PLE_REPO" ple
+          for i in 1 2 3 4 5; do git clone --depth 1 "$PLE_REPO" ple && break; rm -rf ple; sleep $((i * 20)); done; [ -d ple ]
           uv tool install harbor==0.20.0 --with websockets
       - name: Set the model and settings of a local run
         if: inputs.model != 'as-committed' || inputs.settings != '{}'
@@ -221,7 +221,7 @@ jobs:
           path: runs
       - uses: astral-sh/setup-uv@v5
       - run: |
-          git clone --depth 1 "$PLE_REPO" ple
+          for i in 1 2 3 4 5; do git clone --depth 1 "$PLE_REPO" ple && break; rm -rf ple; sleep $((i * 20)); done; [ -d ple ]
           cd ple
           for d in ../runs/run-*; do
             [ -f "$d/export.json" ] && uv run python -m kit artifacts ../entry --from "$d" || true
