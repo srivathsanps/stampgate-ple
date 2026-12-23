@@ -58,10 +58,18 @@ uv run python -m kit check ../stampgate-ple
 uv run python eval/run.py ../stampgate-ple
 ```
 
-## Ablation settings
+## What ships, and the settings
 
-`SG_GATE=0`, `SG_CHECKER=0`, `SG_RATCHET=0` and `SG_IMPROVE=0` switch off one part
-each. `SG_MAX_COST` limits the US$ spent on a task. `harness.py` lists the rest.
+The submitted `submission.yaml` switches the gate, the checker and the ratchet
+off. On GLM 5.2, Gemma 4 26B and gpt-oss 120B they did not raise the dev score
+and cost 2 to 2.4 times as much per task on the two smaller models
+([`docs/README.md`](docs/README.md), section 4). What stays on: the brief's own
+folder and pinned hand-in file, the file reader, and restarts after a refused
+model request.
+
+`SG_GATE=1`, `SG_CHECKER=1` and `SG_RATCHET=1` switch the parts back on;
+`SG_IMPROVE=0` removes the improvement round. `SG_MAX_COST` limits the US$
+spent on a task. `harness.py` lists the rest.
 
 ## Fair play
 

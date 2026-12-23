@@ -9,3 +9,8 @@ env:
   SG_MAX_COST: "45"
   SG_IMPROVE: "1"
   SG_MAX_MINUTES: "240"
+  # Measured on three models: the gate, checker and ratchet cost 2x and did not
+  # raise the dev score (docs/README.md, section 4), so they ship switched off.
+  SG_GATE: "0"
+  SG_CHECKER: "0"
+  SG_RATCHET: "0"
