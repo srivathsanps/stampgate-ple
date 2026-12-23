@@ -138,6 +138,13 @@ FINISH = tool(
         " governing documents, assumptions, and open points."
     ),
 )
+FINISH_PLAIN = tool(
+    "finish",
+    "Hand the job in. The harness first opens every declared file; one that is"
+    " missing, empty or unreadable comes back to you.",
+    ["summary"],
+    summary=FINISH["parameters"]["properties"]["summary"],
+)
 APP_FIND = tool(
     "app_find",
     "Search the project's application tools by words or name; shows arguments.",

@@ -9,9 +9,11 @@
              sources without access to the deliverables, then compares
   ratchet    each compliant version is saved; optimisation starts only from a
              compliant version and can never leave the client with a worse one
+  hand-in    with the gate off, `finish` still goes back (twice at most) while a
+             declared file is missing, empty or unreadable
 
 Settings (submission.yaml `env`), all optional: SG_GATE, SG_CHECKER,
-SG_RATCHET (1/0, for ablations), SG_IMPROVE (rounds), SG_MAX_COST (US$),
+SG_RATCHET, SG_HANDIN (1/0, for ablations), SG_IMPROVE (rounds), SG_MAX_COST (US$),
 SG_COMPACT_TOKENS, SG_MAX_OUTPUT, SG_EFFORT, SG_THINKING_LEVEL, SG_LOG_ALL,
 SG_MAX_MINUTES (shorter than the task's own limit).
 """
@@ -35,6 +37,9 @@ from sg import tools
 GATE = office_lib.flag("SG_GATE")
 CHECKER = office_lib.flag("SG_CHECKER")
 RATCHET = office_lib.flag("SG_RATCHET")
+# With the gate off: refuse a hand-in whose declared files a grader cannot read.
+HANDIN = office_lib.flag("SG_HANDIN")
+HANDIN_REFUSALS = 2
 # 0 makes the checker look at the deliverables first, like a plain reviewer:
 # the ablation that measures what the blind stage is worth.
 BLIND = office_lib.flag("SG_BLIND")
@@ -440,6 +445,9 @@ class Job:
     office = self.office
     self.summary = self.session.final_message = summary
     if not GATE:
+      refusal = await self.handin() if HANDIN else ""
+      if refusal:
+        return refusal
       agent.finished = True
       return "accepted"
     fails, risks = await self.problems()
@@ -475,6 +483,24 @@ class Job:
           office.best = saved
     agent.finished = True
     return "accepted"
+
+  async def handin(self) -> str:
+    """The gate's file test alone: what a grader could not open goes back."""
+    office = self.office
+    allowed = HANDIN_REFUSALS if office.paths else 1
+    if self.refusals >= allowed or self.left(0.95) <= 0.02:
+      return ""
+    if office.paths:
+      fails, _ = await office.structure()
+    else:
+      fails = ["no deliverable is declared. If the brief asks for files, declare them with"
+               " `deliverables` and write them; if this message is the whole answer, call"
+               " `finish` again"]
+    if not fails:
+      return ""
+    self.refusals += 1
+    self.stats["refused"] += 1
+    return office_lib.clip("NOT ACCEPTED YET.\nMUST FIX\n- " + "\n- ".join(fails[:40]), 16_000)
 
   async def checker_tool(self, agent: Agent, call: llm.Call) -> dict[str, Any] | str:
     if call.name == "blind_findings":
@@ -570,20 +596,25 @@ class Job:
     few = bool(count) and int(count.group(1)) <= 3
     self.small = self.total < 900 or (few and len(session.instruction) < 1500)
     has_apps = bool(self.apps.tools)
+    out_note = (
+        "that holds your deliverables (address them as $OUT/<name>, the"
+        " files inside a .zip as $OUT/<member>, and project inputs by absolute"
+        " path; it is a fresh copy of the declared files, so a check never sees"
+        " a loose file the grader will not receive)"
+    )
     system = prompts.ENGINEER.format(
         workdir=office.base,
         minutes=int(self.total / 60),
-        out_note="that holds your deliverables (address them as $OUT/<name>, the"
-        " files inside a .zip as $OUT/<member>, and project inputs by absolute"
-        " path; it is a fresh copy of the declared files, so a check never sees"
-        " a loose file the grader will not receive)",
+        requirements=prompts.LEDGER.format(out_note=out_note) if GATE else prompts.PLAIN,
+        finishing=prompts.LEDGER_FINISH if GATE else prompts.PLAIN_FINISH,
         scratch=f"{office_lib.HOME}/work",
         apps=prompts.APPS.format(servers=self.apps.summary()) if has_apps else "",
     )
     first = prompts.BRIEF.format(instruction=session.instruction, inventory=self.listing)
     if self.small:
       first += prompts.SMALL
-    schema = [*tools.LOOK, tools.WRITE, tools.EDIT, tools.DELIVERABLES, tools.FINISH]
+    schema = [*tools.LOOK, tools.WRITE, tools.EDIT, tools.DELIVERABLES,
+              tools.FINISH if GATE else tools.FINISH_PLAIN]
     if GATE:
       schema += [tools.REQUIRE, tools.VERIFY]
     if has_apps:

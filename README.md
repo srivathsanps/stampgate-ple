@@ -1,9 +1,12 @@
 # Stampgate
 
 An agent harness for the [Physical-Engineering's Last Exam](https://ple-bench.com)
-competition. It copies how an engineering office protects itself from its own
-mistakes: one engineer does the job, a checker who has not seen it reworks the
-key facts from the sources, and nothing leaves without a stamp.
+competition, and a measurement of one idea: copy how an engineering office
+protects itself from its own mistakes (one engineer does the job, a checker who
+has not seen it reworks the key facts, nothing leaves without a stamp), then
+switch each part off and see what it was worth. Measured on three models, the
+stamp did not pay, so the submitted harness ships the lean loop and keeps the
+stamp one setting away. The writeup is [`docs/README.md`](docs/README.md).
 
 ![Architecture](docs/figures/architecture.png)
 
@@ -17,16 +20,18 @@ they ended without writing any file.
 [`docs/baseline_failures.csv`](docs/baseline_failures.csv) lists every task;
 `scripts/baseline_failures.py` recomputes the figures.
 
-| Failure | Answer |
-|---|---|
-| The turn ends, the work is not done | Only `finish` ends a job, and the harness tests the files first |
-| "All checks pass" is a sentence | Each requirement carries a shell command that the harness runs |
-| The check proves nothing | It also runs on an empty folder and must fail there |
-| The check repeats the misreading | A fresh context derives the facts first, with the deliverables locked |
-| Optimising breaks a hard limit | Compliant versions are saved; the best one ships |
-| Workbooks with formulas but no values | The gate opens every file, inside archives as well |
-| A sheet, header or key named in the brief is missing | Every name the brief writes in code style is searched for in the files |
-| The model endpoint refuses a request mid-task | The conversation restarts from the brief, the ledger and the files |
+| Failure | Answer | Ships |
+|---|---|---|
+| The turn ends, the work is not done | Only `finish` ends a job | on |
+| The file is missing, empty or cannot be opened | `finish` goes back while a declared file is missing or broken, inside archives too | on (`SG_HANDIN`) |
+| Workbooks with formulas but no values | The same hand-in check opens every workbook | on |
+| The hand-in lands in the wrong folder | Paths resolve against the folder the brief names; its hand-in file is declared first | on |
+| The model endpoint refuses a request mid-task | The conversation restarts from the brief and the files | on |
+| "All checks pass" is a sentence | Each requirement carries a shell command that the harness runs | off (`SG_GATE`) |
+| The check proves nothing | It also runs on an empty folder and must fail there | off (`SG_GATE`) |
+| A sheet, header or key named in the brief is missing | Every name the brief writes in code style is searched for in the files | off (`SG_GATE`) |
+| The check repeats the misreading | A fresh context derives the facts first, with the deliverables locked | off (`SG_CHECKER`) |
+| Optimising breaks a hard limit | Compliant versions are saved; the best one ships | off (`SG_RATCHET`) |
 
 ## Files
 
@@ -64,12 +69,14 @@ The submitted `submission.yaml` switches the gate, the checker and the ratchet
 off. On GLM 5.2, Gemma 4 26B and gpt-oss 120B they did not raise the dev score
 and cost 2 to 2.4 times as much per task on the two smaller models
 ([`docs/README.md`](docs/README.md), section 4). What stays on: the brief's own
-folder and pinned hand-in file, the file reader, and restarts after a refused
-model request.
+folder and pinned hand-in file, the hand-in check (the gate's file test alone,
+two refusals at most), the file reader, and restarts after a refused model
+request.
 
 `SG_GATE=1`, `SG_CHECKER=1` and `SG_RATCHET=1` switch the parts back on;
-`SG_IMPROVE=0` removes the improvement round. `SG_MAX_COST` limits the US$
-spent on a task. `harness.py` lists the rest.
+`SG_HANDIN=0` lets `finish` through unopened; `SG_IMPROVE=0` removes the
+improvement round. `SG_MAX_COST` limits the US$ spent on a task. `harness.py`
+lists the rest.
 
 ## Fair play
 

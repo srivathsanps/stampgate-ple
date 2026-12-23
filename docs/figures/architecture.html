@@ -1,31 +1,32 @@
 <!doctype html><meta charset="utf-8"><style>
 body{margin:0;background:#fff;font-family:"Segoe UI",system-ui,sans-serif;color:#191919}
-.f{width:1400px;height:612px;padding:36px 44px;box-sizing:border-box}
-h1{font-size:28px;margin:0 0 4px;font-weight:650}p.s{margin:0 0 26px;color:#666;font-size:17px}
-.row{display:grid;grid-template-columns:1fr 64px 1fr 64px 1fr;align-items:stretch}
-.b{border:1.5px solid #cfd4da;border-radius:12px;padding:18px 20px;background:#fff}
-.b h2{margin:0 0 8px;font-size:20px;font-weight:650}.b p,.b li{font-size:15.5px;line-height:1.45;margin:0;color:#333}
-.b ul{margin:8px 0 0;padding-left:18px}.m{border-color:#257de0;background:#f3f8fe}
-.a{display:flex;align-items:center;justify-content:center;color:#666;font-size:30px}
-.t{font-size:13.5px;color:#666;margin-bottom:6px}
-.h{margin-top:26px;border:1.5px solid #191919;border-radius:12px;padding:18px 20px}
-.h h2{margin:0 0 12px;font-size:20px;font-weight:650}
-.g{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.g div{background:#f6f7f8;border-radius:9px;padding:13px 15px;font-size:15px;line-height:1.42;color:#333}
-.g b{display:block;color:#191919;font-size:16px;margin-bottom:3px}
-.k{display:flex;gap:26px;margin-top:18px;color:#666;font-size:14.5px}.k i{display:inline-block;width:15px;height:15px;border-radius:4px;margin-right:7px;vertical-align:-2px}
-</style><div class="f"><h1>Stampgate: engineer, blind checker, stamp</h1>
-<p class="s">The model does the engineering. The harness decides what counts as done.</p>
-<div class="row">
-<div class="b m"><h2>1. Engineer</h2><p>Finds the governing documents, does the work, and registers each requirement as it reads it.</p><ul><li>source, value, hard or soft</li><li>a shell command that proves it</li><li>readings it had to choose</li></ul></div>
-<div class="a">→</div>
-<div class="b m"><h2>2. Blind checker</h2><p>Fresh context. Derives the key facts from the sources while the deliverables are locked, then compares.</p><ul><li>settles the engineer's chosen readings</li><li>reports defects with their source</li></ul></div>
-<div class="a">→</div>
-<div class="b m"><h2>3. Engineer responds</h2><p>Fixes or rebuts each comment from the source, then improves cost or size from the compliant version.</p><ul><li>search over the real options</li><li>no risk: the good version is kept</li></ul></div>
-</div>
-<div class="h"><h2>The harness, no model involved</h2><div class="g">
-<div><b>Evidence runs</b>Runs every check on the files. Also runs it on an empty folder: a check that passes there proves nothing.</div>
-<div><b>Gate</b>Refuses “finish” while a file is missing, unreadable or empty of values, or a hard check fails.</div>
-<div><b>Ratchet</b>Saves each accepted version, scores versions on today's checks, and ships the best one.</div>
-<div><b>Clock and money</b>Stage budgets, early first version, notes when the context is full, a clean hand-in at the deadline.</div>
+.f{width:1400px;height:740px;padding:34px 44px;box-sizing:border-box}
+h1{font-size:28px;margin:0 0 4px;font-weight:650}p.s{margin:0 0 22px;color:#666;font-size:17px}
+.m{border:1.5px solid #257de0;background:#f3f8fe;border-radius:12px;padding:16px 20px}
+.m h2,.h h2,.o h2{margin:0 0 6px;font-size:20px;font-weight:650}
+.m p{margin:0;font-size:15.5px;line-height:1.45;color:#333}
+.h{margin-top:18px;border:1.5px solid #191919;border-radius:12px;padding:16px 20px}
+.o{margin-top:18px;border:1.5px dashed #9aa1a9;border-radius:12px;padding:16px 20px;color:#666}
+.g{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.g3{display:grid;grid-template-columns:repeat(3,1fr) 1.25fr;gap:14px}
+.g div,.g3 div{background:#f6f7f8;border-radius:9px;padding:12px 14px;font-size:14.5px;line-height:1.42;color:#333}
+.o .g3 div{background:#fafafa;color:#666}.o .g3 div.r{background:#fff;border:1.5px solid #e4e4e4;color:#191919}
+.g b,.g3 b{display:block;color:#191919;font-size:15.5px;margin-bottom:3px}.o .g3 b{color:#555}
+.n{display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.5px;color:#257de0;border:1.5px solid #257de0;border-radius:5px;padding:0 5px;margin-left:6px;vertical-align:2px}
+code{font-family:Consolas,monospace;font-size:13.5px}
+.k{display:flex;gap:26px;margin-top:16px;color:#666;font-size:14.5px}.k i{display:inline-block;width:15px;height:15px;border-radius:4px;margin-right:7px;vertical-align:-2px}
+</style><div class="f"><h1>Stampgate as submitted: the model engineers, plain code keeps the hand-in readable</h1>
+<p class="s">Solid: ships with Gemini 4 Neon. Dashed: built, measured on three models, then switched off (one setting each).</p>
+<div class="m"><h2>Engineer: the declared model</h2><p>Reads the brief to its last line, works out which documents govern, computes with code, writes every deliverable into the folder the brief names, and calls <code>finish</code>. Its tools: shell, a reader and viewer for office, PDF and CAD files, write and edit, the task's own applications (MCP), <code>deliverables</code>, <code>finish</code>.</p></div>
+<div class="h"><h2>Plain code around it, no model involved</h2><div class="g">
+<div><b>The brief's folder</b>Every path resolves against the folder the brief names; the hand-in file it names is declared before the model starts.</div>
+<div><b>Hand-in check <span class="n">NEW</span></b><code>finish</code> goes back, twice at most, while a declared file is missing, empty or unreadable: formulas without values, broken archives, CSV rows off the header.</div>
+<div><b>File reader</b>Text, tables and rendered pages of office, PDF and CAD files, so drawings are looked at, not guessed.</div>
+<div><b>Restarts, clock and money</b>A refused request restarts from the brief and the files on disk. US$45 and 240 minutes per task; a clean hand-in at the deadline.</div>
 </div></div>
-<div class="k"><span><i style="background:#f3f8fe;border:1.5px solid #257de0"></i>Language model</span><span><i style="background:#f6f7f8;border:1.5px solid #191919"></i>Plain code</span></div></div>
+<div class="o"><h2>Switched off after measuring</h2><div class="g3">
+<div><b>Ledger and gate <code>SG_GATE</code></b>Requirements with shell checks the harness runs, also on an empty folder; <code>finish</code> refused while one fails.</div>
+<div><b>Blind checker <code>SG_CHECKER</code></b>A fresh context derives the facts from the sources before it may see the deliverables.</div>
+<div><b>Ratchet <code>SG_RATCHET</code></b>Saves each accepted version and ships the best one.</div>
+<div class="r"><b>Full minus off, paired</b>GLM 5.2 −0.032 ± 0.019<br>Gemma 4 26B −0.011 ± 0.013<br>gpt-oss 120B −0.010 ± 0.008<br>at up to 2.4 times the cost per task</div>
+</div></div>
+<div class="k"><span><i style="background:#f3f8fe;border:1.5px solid #257de0"></i>Language model</span><span><i style="background:#f6f7f8;border:1.5px solid #191919"></i>Plain code, ships</span><span><i style="background:#fafafa;border:1.5px dashed #9aa1a9"></i>Switched off</span></div></div>

@@ -333,6 +333,40 @@ def test_ablation_switches():
   assert not any(v["role"] == "checker" for v in seen["views"])
 
 
+OFF = {"SG_GATE": "0", "SG_CHECKER": "0", "SG_RATCHET": "0"}
+
+
+def test_hand_in_is_still_opened_with_the_gate_off():
+  """Gate off: a missing file goes back, a written one is accepted, nothing else is checked."""
+  seen = play(steps([say("", DECLARE), say("", finish()), say("", write("x\n"), finish())]), env=OFF)
+  assert "NOT ACCEPTED YET" in seen["views"][2]["last"] and "does not exist" in seen["views"][2]["last"]
+  assert content(seen) == "x\n" and seen["done"].startswith("Done")
+  system = seen["views"][0]["system"]
+  assert "`require`" not in system and "`verify`" not in system and "independent checker" not in system
+  assert "Nobody else checks your work" in system
+  stats = [t for t in seen["log"] if t.startswith("stampgate: ")][0]
+  assert '"refused": 1' in stats
+
+
+def test_hand_in_refusals_are_bounded():
+  """A model that never writes its file is sent back twice, then the job ends."""
+  seen = play(steps([say("", DECLARE), say("", finish())]), env=OFF)
+  assert sum("NOT ACCEPTED YET" in v["last"] for v in seen["views"]) == 2
+  assert seen["done"].startswith("Done")
+
+
+def test_undeclared_hand_in_is_asked_about_once():
+  seen = play(steps([say("", finish())]), env=OFF)
+  assert sum("no deliverable is declared" in v["last"] for v in seen["views"]) == 1
+  assert seen["done"].startswith("Done")
+
+
+def test_hand_in_check_can_be_switched_off():
+  seen = play(steps([say("", DECLARE), say("", finish())]), env={**OFF, "SG_HANDIN": "0"})
+  assert not any("NOT ACCEPTED YET" in v["last"] for v in seen["views"])
+  assert seen["done"].startswith("Done")
+
+
 def test_stated_folder_and_hand_in_are_used():
   """Relative paths mean the folder the brief names; its hand-in file is declared at once."""
   def brief(box):
