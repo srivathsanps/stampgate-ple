@@ -90,6 +90,31 @@ def test_missing_and_empty(tmp_path):
   assert "does not exist" in text and "is empty" in text
 
 
+def test_plain_text_under_a_docx_name_is_read_as_text(tmp_path):
+  # A reader opens such a file as text; refusing it made a weak model swap a full
+  # memo for an almost empty real .docx.
+  memo = tmp_path / "memo.docx"
+  memo.write_text("MEMORANDUM\nTo: the client\nThe fill under Lift 6 is rejected: 91% < 95%.\n")
+  assert gate(memo) == []
+  assert "Lift 6 is rejected" in probe("read", memo)
+  stub = tmp_path / "stub.docx"
+  stub.write_text("Memo\n")
+  assert gate(stub) == [["fail", f"{stub} holds almost no text"]]
+  broken = tmp_path / "broken.docx"
+  broken.write_bytes(b"PK\x03\x04" + b"\0" * 40)
+  assert "cannot be opened as .docx" in json.dumps(gate(broken))
+
+
+def test_an_empty_keep_file_is_not_a_defect(tmp_path):
+  archive = tmp_path / "submission.zip"
+  with zipfile.ZipFile(archive, "w") as z:
+    z.writestr(".keep", "")
+    z.writestr("output/.gitkeep", "")
+    z.writestr("schedule.csv", "")
+  rows = gate(archive)
+  assert rows == [["fail", f"{archive} > schedule.csv is empty"]]
+
+
 def test_inventory_marks_revisions(tmp_path):
   for n in ("S-101_Rev1.pdf", "S-101_Rev2.pdf", "notes.txt", "superseded_criteria.pdf"):
     (tmp_path / n).write_text("x")

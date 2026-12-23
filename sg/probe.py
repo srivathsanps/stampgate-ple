@@ -95,6 +95,10 @@ def human(n):
 
 
 def docx_lines(data):
+  if not zipfile.is_zipfile(io.BytesIO(data)) and b"\0" not in data[:4096]:
+    # Plain text saved under a .docx name. A document reader opens it as text, and
+    # that text is what a grader receives, so it is read here the same way.
+    return data.decode("utf-8", "replace").splitlines()
   z = zipfile.ZipFile(io.BytesIO(data))
   names = z.namelist()
   parts = [n for n in names if re.match(r"word/(header|footer|comments|footnotes)\d*\.xml$", n)]
@@ -590,6 +594,8 @@ def defects(name, data, depth=0):
   ext = os.path.splitext(name)[1].lower()
   found = []
   if not data:
+    if os.path.basename(name.rsplit(" > ", 1)[-1]).startswith("."):
+      return []  # an empty .keep only holds a folder open; no reader opens it
     return [("fail", "%s is empty" % name)]
   text = None
   try:
