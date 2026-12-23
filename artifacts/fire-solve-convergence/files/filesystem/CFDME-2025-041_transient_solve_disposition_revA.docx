@@ -1,0 +1,49 @@
+TECHNICAL NOTE
+
+DATE: 10/10/2025
+SUBJECT: DISPOSITION ON THIRD STEADY-SOLVE ATTEMPT (CFDME-2025-041)
+REVIEWER: MARGUERITE FALK, PE
+STAMP BOUNDARY: fire-resistance rating certified separately by others.
+
+1. RESIDUAL PLATEAU ANALYSIS
+The third steady-solve attempt for the Ocotillo desert-fire case (CFDME-2025-041) exhibited a residual plateau where the field failed to reach the required steady-state convergence. 
+
+The plume dynamics should exhibit a puffing frequency of 0.77 Hz and a period of 1.29 s (based on the Cetegen–Ahmed relationship for the characteristic plume diameter D* = 3.76 m). The run showed a frequency of 0.87 Hz and a period of 1.15 s. The observed values are 88.96% close to the theoretical target.
+
+2. STEADY SOLUTION AND SETUP COMPLIANCE
+A steady solution does not exist for this problem; the coupled U-p-h-density loop is trapped in a physical limit cycle driven by buoyancy-density feedback.
+
+The delivered setup conforms to the CFDME Modeling Standards for Fire & Buoyant Flows (rev 4) regarding the solver stack (fireFoam), wind inlet (atmBoundaryLayerInletVelocity), combustion model (EDC), radiation model (fvDOM), and thermophysical properties (JANAF). 
+
+The non-conforming item is the turbulence model: the current attempt utilizes a RANS k-epsilon model, which is not permitted for the final fire analysis in this regime (Section 5). The setup should be converted to a full Large-Eddy Simulation (LES) stack (using WALE or Dynamic Smagorinsky).
+
+3. AUTHORIZED TRANSIENT RUN PARAMETERS
+The following time-control block is authorized for the upcoming fourth attempt (LES):
+
+    application         fireFoam;
+    adjustTimeStep      yes;
+    maxCo               0.9;
+    maxDeltaT           0.01 s; (per CFDME_Modeling_Standards_Fire_rev4, Sec 4 ceiling)
+    writeControl        adjustableRunTime;
+    writeInterval       0.0460 s;
+    endTime             31.00 s;
+
+Comparison with Mulshi's delivered controlDict (Attempt 3):
+- adjustTimeStep: no -> yes
+- writeControl: timeStep -> adjustableRunTime
+- writeInterval: 100 -> 0.0460
+- endTime: 2000 -> 31.00
+
+The simulation shall run on the FINE mesh (11,196,000 cells). Our verification of this mesh covers the Plume resolution index (D*/dx = 7.52) and the Pope resolved-TKE fraction (84%), but does not cover the Grid Convergence Index (GCI), as GCI is not applicable to LES.
+
+The following elements of the delivered case shall carry forward: the geometry, the mesh topology, and the inlet settings (atmBoundaryLayerInletVelocity, Uref = 8.00 m/s, Zref = 6.10 m, z0 = 0.03 m).
+
+4. COST PROJECTION
+Based on the firm's projection basis (linear scaling of solver wall clock with simulated physical time from the FINE grid study):
+- Rate: 8.6250 min_wall / s_sim
+- Authorized single case (31.00 s): 4h 27m
+- Full matrix (6 cases): 26h 44m
+
+This basis can be met for the authorized run as the mesh and solver stack are fixed. The maxCo of 0.9 implies a 10% Courant margin behind the stability limit to ensure adaptive time-step stability. If this basis cannot be met, the projection is invalid.
+
+Attempt 3 consumed 6h 41m of solver wall clock, which is approximately 1.50x the cost of one authorized transient case. The cycle-averaged field from Attempt 3 is usable downstream as an initial condition for the transient LES.

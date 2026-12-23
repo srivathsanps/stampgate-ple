@@ -1,0 +1,38 @@
+THELBRIDGE PROJECT MANAGEMENT SERVICES
+500 South High Street, Suite 720, Columbus, OH 43215  |  (614) 555-0125  |  thelbridgepm.com
+
+MATERIALS ACCEPTANCE RECORD
+
+To: Rowan Bay Constructors, Inc.
+From: Karen Tarbray, Materials / QA Reviewer
+Date: 07/15/2026
+Subject: Acceptance Determination - Slab-on-Grade Fill Compaction (Block A)
+
+1.  PURPOSE
+This record addresses Verification Register Item 054, which requires an acceptance determination for the slab-on-grade fill compaction testing performed on 07/08/2026 (Lift 6), as documented in Vantree Field Density Report SF-26-0708.
+
+2.  DOCUMENTS REVIEWED
+- Specification Section 31 20 00, Earth Moving, Rev.3 (03/06/2026)
+- Fill_Placement_Records_BlockA_SlabOnGrade.xlsx (dated 07/09/2026)
+- Field_Density_Report_SF-26-0708.pdf (issued 07/09/2026)
+- Thelbridge_Verification_Register_PkgA.xlsx (updated 07/15/2026)
+
+3.  BASIS OF REVIEW
+The acceptance basis is Specification Section 31 20 00, Article 3.4.B. This requires that structural fill be compacted to a dry density of not less than 95% of the maximum dry density determined by ASTM D1557 Method C for the placed material, and at a moisture content within -1% to +2% of the optimum moisture content determined by the same test. Per Article 1.2.A.2, ASTM D1557 is the governing laboratory reference for Package A structural fill.
+
+4.  FINDINGS
+1. Field Density Report SF-26-0708 (Page 1, Lines 39-44) incorrectly uses ASTM D698 Method A (Standard Proctor) as the reference compaction standard, reporting a maximum dry density (γd,max) of 118.6 pcf and optimum moisture (wopt) of 12.1%.
+2. Specification Section 31 20 00, Article 1.2.A.2 (Page 1, Line 38) explicitly states that ASTM D1557 is the "Governing laboratory reference for Package A structural fill" and that ASTM D698 is "Cited for historical borrow characterization only; not the acceptance basis for Package A structural fill."
+3. The Contractor's Placement Log (Fill_Placement_Records_BlockA_SlabOnGrade.xlsx, sheet 'Cover', A24) correctly identifies the governing Proctor as Vantree Report VMT-25-0918-P04 (ASTM D1557 Method C) with γd,max = 128.4 pcf and wopt = 9.2%.
+4. Because the density and moisture criteria in Article 3.4.B are evaluated against the ASTM D1557 Method C denominators, the percent compaction and moisture deviation reported in SF-26-0708 are invalid.
+
+5.  CONCLUSION AND RECOMMENDATION
+REJECTED. The field density report SF-26-0708 is not acceptable as the compaction results were evaluated against the incorrect laboratory standard (ASTM D698 instead of the required ASTM D1557).
+
+The Contractor must provide a revised Field Density Report for Lift 6 (Tests FD-14 through FD-17) that evaluates the measured in-place dry density and moisture content against the correct ASTM D1557 Method C reference values (γd,max = 128.4 pcf, wopt = 9.2%) as established in the project records. No subsequent construction (e.g., capillary break or slab-on-grade placement) may proceed on this fill until this testing is corrected and accepted.
+
+
+Karen Tarbray
+Materials / QA Reviewer
+Thelbridge Project Management Services - Owner's Representative
+07/15/2026

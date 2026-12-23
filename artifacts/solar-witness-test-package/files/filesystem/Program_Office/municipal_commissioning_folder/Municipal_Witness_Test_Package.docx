@@ -1,0 +1,31 @@
+DETERMINATION OF MUNICIPAL WITNESS TEST SCOPE AND SCHEDULING
+Date: 07/14/2025
+
+SCOPE DETERMINATION
+The following municipal arrays are in scope for the batch as of 07/14/2025:
+1. Cravenwood High School Array - Inverter: Solmery Power SM-215K-3P. Carried on CEL-2025-Q2 (Row B6).
+2. Darnwick Elementary School Array - Inverter: Arvexa PV-750. NOT CARRIED on CEL-2025-Q2.
+3. Holcott Public Library Array - Inverter: Selvix SV-720. NOT CARRIED on CEL-2025-Q2.
+4. Lockmere Middle School Array - Inverter: Torvane Electric TE-180K. Carried on CEL-2025-Q2 (Row B14).
+5. Marden Falls Water Reclamation Facility Array - Inverter: Solmery Power SM-245K-3P. Carried on CEL-2025-Q2 (Row B7).
+6. Tresbay Community Center Array - Inverter: Vexlar Energy VX-140C. Carried on CEL-2025-Q2 (Row B18).
+
+WITNESS TEST PACKAGE (For Uncarried Equipment)
+
+1. Darnwick Elementary School Array
+- Equipment: Arvexa PV-750
+- Status: Not Carried on CEL-2025-Q2
+- Required Tests: Protective-function trip tests, anti-islanding test, and ride-through verifications (per DIS-01 Rev 4 §6 and ENG-PRC-014 §4.2).
+- Performer: Customer or customer's commissioning agent.
+- Witness: Alleniom Utilities witness engineer.
+- Prerequisite: Test plan and calibrated instrumentation provided by customer/agent.
+
+2. Holcott Public Library Array
+- Equipment: Selvix SV-720
+- Status: Not Carried on CEL-2025-Q2
+- Required Tests: Protective-function trip tests, anti-islanding test, and ride-through verifications (per DIS-01 Rev 4 §6 and ENG-PRC-014 §4.2).
+- Performer: Customer or customer's commissioning agent.
+- Witness: Alleniom Utilities witness engineer.
+- Prerequisite: Test plan and calibrated instrumentation provided by customer/agent.
+
+Note: The waiver eligibility for Cravenwood, Lockmere, Marden Falls, and Tresbay has been confirmed based on the current CEL-2025-Q2.
