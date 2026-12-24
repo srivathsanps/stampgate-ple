@@ -1,27 +1,23 @@
-The resolution-basis item on the Ocotillo peer-review checklist has been addressed.
+I have prepared the requested note for Marguerite regarding the Ocotillo resolution-basis item.
 
-The plume resolution index (D*/dx) for the reporting results is **7.5**, which is within the required acceptance band of **5 to 10**. This index is based on a plume characteristic diameter (**D***) of **3.76 m** and a fine-grid background cell size (**dx**) of **0.5 m**.
+Key findings:
+- The plume resolution index for the reporting fine grid is 7.5, using a cell size (dx) of 0.5 m and a plume characteristic diameter (D*) of 3.76 m. This is within the required band of 5-10.
+- Resolution acceptance is based on the D*/dx index and the Pope resolved-TKE fraction.
+- The documentation of this basis is currently in Appendix C, but the QA Verification Standard (and the reviewer's checklist) requires it to be in the Verification body (Section 6). This presentation issue must be corrected to close the item.
+- The resolved-energy figure (resolved-TKE fraction) was taken at 0.75 D*, which is inside the plume region described by the index.
+- The ambient values used for the D* calculation (T_inf = 293.15 K) do not represent the site design envelope (35-42 °C).
+- Increasing the ambient temperature to site conditions would decrease the plume length scale (D*) and therefore decrease the resolution index (D*/dx).
+- The item cannot be closed until the resolution basis data is moved from Appendix C to Section 6.
 
-The resolution acceptance rests on both the **plume resolution index (D*/dx)** and the **Pope resolved-TKE fraction** on the plume axis. Both criteria are met:
-- **D*/dx = 7.5** (within the 5–10 band)
-- **Pope resolved-TKE fraction = 84%** (exceeding the 80% minimum required by QA Verification Standard rev 3 §5.2)
+Deliverables:
+- /filesystem/CFDME-2025-041_resolution_note_revA.docx: A memo addressing all parts of the brief.
 
-Because both criteria are satisfied, no further decision from Marguerite is required regarding the resolution basis.
+Governing Documents:
+- CFDME-2025-041_Phase1_report_revB.docx
+- CFDME-2025-041_peer_review_checklist.docx
+- CFDME-2025-041_scoping_memo_20251008.docx
+- three_grid_study_outputs.txt
+- site_met_avra_valley_2015-2024.csv
 
-Regarding the specific technical queries:
-- The **resolved-energy figures** (T_peak and U_z,peak) were taken at a probe location of **0.75 D*** above the source, which is within the region described by the resolution index.
-- The **ambient values** used for the plume length scale (D*) do not represent the site. The D* calculation used an ambient temperature of **293.15 K (20 °C)**, whereas the site design envelope (Avra Valley) specifies ambient temperatures of **35–42 °C**.
-- If the ambient temperature were adjusted to match the site's higher conditions, the **plume length scale (D*) would decrease**, which would in turn decrease the **D*/dx resolution index**.
-
-The resolution-basis item can be **closed**.
-
-**Deliverables:**
-- /filesystem/CFDME-2025-041_resolution_note_revA.docx (Word Note)
-
-**Governing Documents:**
-- CFDME-2025-041 Phase 1 Report rev B
-- CFDME-2025-041 Peer Review Checklist
-- CFDME_QA_Verification_Standard_rev3
-- CFDME_Modeling_Standards_Fire_rev4
 
 Files: /filesystem/CFDME-2025-041_resolution_note_revA.docx

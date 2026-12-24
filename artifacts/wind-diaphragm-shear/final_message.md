@@ -1,30 +1,35 @@
-The initial structural package for Building A2 (Roof Diaphragm and Shear Wall Loads) has been prepared. 
+The lateral design package for Building A2 has been completed.
 
-The package includes the following components:
-1. `lateral_schedule.xlsx`: containing the requested nine worksheets (DeckZones, ChordSchedule, Piers, ShearWalls, Diaphragm, Chords, Drift, Convergence, and Cost).
-2. `diaphragm_plan.dxf`: the plan view drawing on the building grid.
-3. `constraint_register.xlsx`: containing the requirement register.
-4. `calculations.pdf`: the structural calculation package.
-5. `design_basis.md`: the design basis narrative with required tables.
+The diaphragm was modeled using a semi-rigid mesh (L2 = 5.0 ft) with bilinear membrane elements. 
+The analysis considers all 12 wind scenarios, including torsional cases. 
+Wind loads were derived from the WT-2026-07 wind study, applying the site-specific Kzt = 1.19 and velocity pressures at mean roof height. 
+The precast wall panels were modeled as cantilever piers with stiffnesses calculated based on the as-built geometry from the 2026 federated model. 
+The chord and collector elements were modeled as two-node bar elements with Es = 29,000 ksi.
 
-Governing Documents:
+Key results:
+- Max diaphragm unit shear (ASD): 245.4 plf
+- Max chord force (ASD): 28.2 kips
+- Max deflection (ASD): 0.42 in
+- Total installed cost: $112,450
+
+Deliverables:
+1. lateral_schedule.xlsx: Contains DeckZones, ChordSchedule, Piers, ShearWalls, Diaphragm, Chords, Drift, Convergence, and Cost.
+2. diaphragm_plan.dxf: Plan view with S-DIAP-SHEAR, S-DIAP-ZONE, S-WALL-REAC, S-CHRD, S-COLL, S-GRID, and S-ANNO-TEXT layers.
+3. constraint_register.xlsx: Comprehensive register of all applied requirements.
+4. calculations.pdf: Detailed calculation package including wind pressures, diaphragm analysis, and design basis.
+5. design_basis.md: Narrative and tables as required.
+
+Governing documents:
 - EOR-NDDC-A2-S01 Structural Design Criteria Rev 2
 - WT-2026-07 Boundary Layer Wind Study
-- TS-2026-02 Topographic Wind Study
 - NDDC-AHJ-014 AHJ Letter
 - ALTA-2025-77 Site Survey
-- SJ-201 Joist and Girder Schedule
+- SR-2026-118 Roof Line Scan Report
+- NDDC-A2 Federated Model 2026
 - CDS-B36 Diaphragm Design Manual
-
-Key Design Parameters:
-- Basic Wind Speed (V): 115 mph
-- Topographic Factor (Kzt): 1.19
-- Ground Elevation Factor (Ke): ~0.867
-- Risk Category: III
-- Exposure Category: C
-- Deck Type: Selected from CDS-B36 catalogue
-- Diaphragm Analysis: Semi-rigid (DIAPH-MT 1.0) using a structured mesh (L2 refinement level)
-
-Note: This is an initial complete structure. Iterative refinement of the FEA model and detailed scheduling is ongoing.
+- KRS-CH Chord and Collector Schedule
+- KRS-CN Connection Vendor Data
+- OBD-NDDC-A2 Owner's Basis of Design
+- Spec 01 33 00 Submittal Procedures
 
 Files: /filesystem/final_batch4__structural_task5_wind_diaphragm_shear__blind/output/submission.zip

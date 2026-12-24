@@ -1,0 +1,61 @@
+MEMORANDUM
+
+TO: Gordon Selby, PE
+FROM: Engineer of Record
+DATE: 10/10/2025
+SUBJECT: Validation of E119 Companion Simulation for Ocotillo WUI Assembly
+
+1. PURPOSE
+This memorandum evaluates whether the E119 companion simulation (Run: OAS-WUI-01_revC) validates against the certified physical test of record for the Ocotillo wall assembly.
+
+2. GOVERNING DATA AND ASSEMBLY
+The simulation run (OAS-WUI-01_revC) is the same assembly covered by the Ironwood certification (IWFPE-CERT-25-0374), which specifies the geometry described in Section 1.2 of the certification (50 mm leaves, 205 mm cavity, 305 mm overall thickness, 3.8 mm continuous truss-type steel ties).
+
+The certified experimental value (D) is taken from the Red Butte Fire & Materials Testing Report RBFMT-25-0918. Per ASTM E119, the single-point criterion governs the reported fire endurance.
+- Certified Endurance (D): 118 min
+
+The simulation prediction (S) is derived from the companion run (E119_companion_sim_results.csv). In the simulation, the single-point criterion is reached first.
+- Simulation Prediction (S): 131 min
+- Governing Criterion: Single-point unexposed-face temperature rise (181 °C rise)
+- Time reached (Run): 131 min
+
+3. VALIDATION RESULTS
+The validation error is calculated as E = S - D.
+- Model Error (E): +13 min
+
+The acceptance criterion is |E| ≤ 10% of D.
+- Acceptance Criterion: 11.8 min
+
+The validation uncertainty (u_val) is calculated via root-sum-square of numerical (±4 min), input (±6 min), and experimental (±5 min) uncertainties.
+- Validation Uncertainty (u_val): ±9 min
+
+Comparison against limits:
+- |E| (13 min) exceeds the Acceptance Criterion (11.8 min).
+- |E| (13 min) exceeds the Validation Uncertainty (9 min).
+
+DISPOSITION: The prediction in the Section 7 stub does not stand. The discrepancy is resolved as a model error. The largest prediction that would have cleared the acceptance criterion is 129.8 min.
+
+Regarding Bianca Rennert's figure (129 min): This figure is inadmissible as the certified value (D) because it is a client-transmitted calibration correction and is not supported by a reissued laboratory report or a formal calibration certificate from the testing laboratory of record (per CFDME-QA-VAL-002, Section 6). If it were substantiated, it would change the certified rating from 1-hour to 2-hour; however, only the testing laboratory and Ironwood (PE of record) are entitled to act on such a change.
+
+4. MODEL DIAGNOSTICS
+Two comparative metrics were evaluated:
+- Criterion Separation: The time separating the average-rise and single-point criteria was 45 min in the test (163 - 118) and 46 min in the run (177 - 131).
+- Governing Point Elevation: At the moment of governance, the single-point rise sat 85 °C above the nine-point mean in the test (181 - 96) and 91.1 °C above the nine-point mean in the run (181 - 89.9).
+
+These comparisons suggest the model slightly over-predicts the thermal intensity/gradient at the single-point location relative to the mean. Rework is required on the local mesh resolution or tie-material thermal properties. New solve attempts (e.g., attempt 3 on 10/09/2025) indicate that rework has been started.
+
+5. PROJECT IMPACT AND SCOPE
+This exercise establishes model fidelity against the ASTM E119 exposure only. It does not establish performance under WUI wildfire conditions, which involve different heat-flux histories and wind-driven phenomena. To close the gap for Ocotillo's wildfire claim, physical testing or validation against a WUI-specific transient model is required, reported in a dedicated comparison format.
+
+Because the validation failed, the Phase 1 report cannot be closed; the model must be re-validated before the report can be finalized.
+
+Checklist Disposition:
+- Section 7 (Validation): CLOSED (findings recorded)
+- Phase 1 Review: OPEN
+
+Stamp:
+CFD thermal analysis only. Fire-resistance rating certified separately by others.
+
+[Signature]
+Engineer of Record
+10/10/2025

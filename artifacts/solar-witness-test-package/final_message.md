@@ -1,21 +1,33 @@
-The Municipal Witness Test Package has been completed.
+The municipal witness-test scope and scheduling package has been completed for the batch as of 07/14/2025.
 
-**Key Determinations:**
-- **Scope:** The municipal batch as of 07/14/2025 includes 6 arrays: Cravenwood High School, Darnwick Elementary, Holcott Library, Lockmere Middle, Marden Falls WRF, and Tresbay Community Center.
-- **Carriage Status (based on CEL-2025-Q2):**
-  - **Carried:** Cravenwood High (Solmery SM-215K-3P), Lockmere Middle (Torvane TE-180K), Marden Falls WRF (Solmery SM-245K-3P), and Tresbay Community Center (Vexlar VX-140C).
-  - **Not Carried:** Darnwick Elementary (Arvexa PV-750) and Holcott Library (Selvix SV-720).
-- **Witness Test Requirements (for uncarried equipment):**
-  - **Darnwick Elementary:** Requires protective-function trip tests, anti-islanding, and ride-through verifications per DIS-01 Rev 4 §6 and ENG-PRC-014 §4.2. Performed by the customer/agent and witnessed by Alleniom.
-  - **Holcott Library:** Requires same tests as Darnwick.
+### Summary of Determinations:
+The batch includes five arrays (excluding Tresbay Community Center, which withdrew on 07/09/2025). For each array, the installed inverter/PCS was checked against the current Certified Equipment List (CEL-2025-Q2, published 04/30/2025).
 
-**Deliverables:**
-- `/filesystem/Program_Office/municipal_commissioning_folder/Municipal_Witness_Test_Package.docx`: Comprehensive package containing the scope determination, carriage status, and required test protocols.
+| Array Name | Installed Equipment | CEL-2025-Q2 Status | Decision |
+| :--- | :--- | :--- | :--- |
+| Cravenwood High School | Solmery Power SM-215K-3P | Carried | No witness test required. |
+| Darnwick Elementary | Arvexa PV-750 | **Not Carried** | Witness test required. |
+| Holcott Library | Selvix SV-720 | **Not Carried** | Witness test required. |
+| Lockmere Middle School | Torvane Electric TE-180K | Carried | No witness test required. |
+| Marden Falls WRF | Solmery Power SM-245K-3P | Carried | No witness test required. |
+
+### Witness Test Package Details (for Darnwick & Holcott):
+- **Tests to be performed:** Protection settings (Voltage/Frequency/Anti-islanding), Grounding/Bonding, Labeling/Accessibility, and End-to-end Telemetry/SCADA verification (per TCS-02 §5).
+- **Basis:** Equipment is not listed on the current CEL edition.
+- **Performer:** Alleniom DER Field Engineering.
+- **Witnesses:** Standards Engineering / DER Program Office.
+- **Prerequisite:** All Section 5 (Telemetry) items must be 'Pass' and live telemetry must be confirmed by the SOC.
+
+### Actions Taken:
+1. **Deliverable:** Created `Municipal_Witness_Test_Package.docx` in `/filesystem/Program_Office/Municipal_Commissioning/`.
+2. **Case Tracking (OpenProject WP #45):** Recorded batch determination and closed comments.
+3. **Scheduling (OpenProject WP #47):** Logged scheduling items for the non-carried arrays (Darnwick and Holcott).
 
 **Governing Documents:**
 - CEL-2025-Q2 Certified Equipment List
+- Municipal Commissioning Checklists (Cravenwood, Darnwick, Holcott, Lockmere, Marden Falls, Tresbay)
+- TCS-02 Telemetry Comms Standard (§5)
 - DIS-01 Rev 4 DER Interconnection Standard
-- ENG-PRC-014 DER Witness Test & Waiver Procedure
-- Municipal Commissioning Checklists (Cravenwood through Tresbay)
+- Witness Test Waiver Procedure
 
-Files: /filesystem/Program_Office/municipal_commissioning_folder/Municipal_Witness_Test_Package.docx
+Files: /filesystem/Program_Office/Municipal_Commissioning/Municipal_Witness_Test_Package.docx

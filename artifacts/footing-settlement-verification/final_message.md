@@ -1,23 +1,24 @@
-I have completed the verification of Item 051 regarding the Block C spread footings and the long-term settlement of the underlying CL clay.
+I have completed the verification of Item 051 regarding the Block C spread footing settlement and the long-term settlement of the underlying clay.
 
-**Summary of Results:**
-- **Theoretical Analysis:** Using the consolidation parameters provided (Cc=0.28, Cr=0.045, e0=0.92) and the stress increase (Δσ = 900 psf) from the structural design, the predicted long-term consolidation settlement is **5.12 inches**. This exceeds the project's maximum total settlement tolerance of **1.0 inch**.
-- **Field Monitoring:** As of the latest reading on 06/26/2026, the cumulative settlement at the worst monitoring point (MP-7) is **0.61 inches**. While this is currently within the 1.0-inch limit, the monitoring trend shows the settlement rate is not yet decelerating (the curve is still concave downward), and the magnitude is only ~12% of the predicted value.
-- **Differential Settlement:** The current field differential settlement (0.30 in) is within the **0.5 inch** tolerance.
+**Decision:** The item is **NOT VERIFIED**.
 
-**Disposition:**
-**NOT VERIFIED.** While current field readings are within limits, the theoretical long-term settlement significantly exceeds the specified tolerances, and the rate of settlement has not yet stabilized.
+**Key Results:**
+- **Governing Requirements:** Maximum total settlement of 1.0 in and maximum differential settlement of 0.5 in (per CB-GEO-007 and Owner's Basis of Design).
+- **Design Deficiencies:** The EOR's calculation (CB-GEO-007) only addressed immediate elastic settlement (Si = 0.9 in) and explicitly left consolidation settlement (Sc) as "Not computed" on Sheet 4.
+- **Re-computation:** Using the soil parameters provided in the EOR's own input sheet (Cc=0.28, e0=0.92, σ'p=1900 psf, σ'₀=1850 psf, Δσ=900 psf, H=18 ft), the long-term consolidation settlement is calculated to be approximately 5.11 in.
+- **Total Predicted Settlement:** The combined immediate and consolidation settlement is approximately 6.01 in, which significantly exceeds the 1.0 in allowable limit.
+- **Field Observation:** While current monitoring (06/26/2026) shows a cumulative settlement of 0.61 in, the rate is not stabilizing and shows an increasing trend, confirming that consolidation is ongoing and will lead to the predicted exceedance.
 
 **Deliverables:**
-- **Thelbridge_Verification_Memo_Item051_BlockC.docx**: Verification memorandum detailing the findings, calculations, and required actions.
+- **Thelbridge_Verification_Memo_Item051_BlockC.docx**: The formal verification memorandum.
 
 **Governing Documents:**
-- Kelbrook Geotechnical Investigation Report Rev.2 (02/14/2025)
-- Vantree Materials Testing Consolidation Test Report VMT-2025-0109-CON (01/09/2025)
-- Calloway Braddock Structural Calculation CB-GEO-007 (09/30/2025)
-- Rowan Bay Constructors Settlement Monitoring Records SM-BLKC-2026-Rev14 (06/26/2026)
+- Geotechnical Investigation Report KGI-2024-0417 Rev.2
+- Design Calculation CB-GEO-007 (Block C Settlement)
+- Consolidation Test Data VMT-2025-0109-CON
+- Settlement Monitoring Records — Block C (latest 06/26/2026)
 
-**Action Required:**
-The Structural Engineer of Record (EOR) must re-evaluate the settlement design basis and provide a revised prediction or mitigation strategy to reconcile the high theoretical values with the project tolerances and observed performance.
+**Required Action:**
+The Engineer of Record (Calloway Braddock) must provide a revised settlement analysis including consolidation and a design mitigation strategy to bring total settlement within the 1.0 in limit. This is required before the Level-3 placement can proceed in this area.
 
 Files: /filesystem/Thelbridge_Verification_Memo_Item051_BlockC.docx

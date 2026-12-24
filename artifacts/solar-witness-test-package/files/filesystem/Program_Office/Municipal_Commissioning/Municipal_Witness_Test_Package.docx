@@ -1,0 +1,41 @@
+MUNICIPAL WITNESS TEST PACKAGE
+
+Date: 07/14/2025
+
+1. BATCH DETERMINATION AND SCOPE
+The following municipal arrays are in scope for the commissioning batch as of 07/14/2025. 
+Note: Tresbay Community Center withdrew its request on 07/09/2025 and is excluded from this batch.
+
+Array Name                | Carriage Status | Basis
+--------------------------|-----------------|---------------------------------------------------------
+Cravenwood High School    | Carried         | Inverter Solmery Power SM-215K-3P is on CEL-2025-Q2.
+Darnwick Elementary School| Not Carried     | Inverter Arvexa PV-750 is NOT on CEL-2025-Q2.
+Holcott Public Library    | Not Carried     | Inverter Selvix SV-720 is NOT on CEL-2025-Q2.
+Lockmere Middle School    | Carried         | Inverter Torvane Electric TE-180K is on CEL-2025-Q2.
+Marden Falls WRF          | Carried         | Inverter Solmery Power SM-245K-3P is on CEL-2025-Q2.
+
+2. WITNESS TEST REQUIREMENTS (FOR NON-CARRIED EQUIPMENT)
+For arrays identified as 'Not Carried', the following witness tests are required. 
+A waiver of the witness test is not applicable as the installed equipment 
+is not listed on the current Certified Equipment List (CEL-2025-Q2).
+
+2.1 Required Tests and Basis
+- Protection Settings Verification: Testing of voltage/frequency ride-through 
+  and anti-islanding (IEEE 1547.1) to ensure compliance with DIS-01.
+- Grounding and Bonding: Verification of equipment grounding continuity and 
+  system grounding electrode integrity.
+- Labeling and Accessibility: Inspection of AC/DC disconnects, warning 
+  placards, and emergency shutdown labeling per NEC requirements.
+- Telemetry/SCADA Verification: End-to-end telemetry point check (real/reactive 
+  power, breaker status, alarms) with the System Operations Center (SOC) 
+  as per TCS-02 §5.
+
+2.2 Execution and Witnessing Roles
+- Performer: Alleniom DER Field Engineering (Commissioning Agent).
+- Witnesses: Standards Engineering (for technical concurrence) and/or 
+  DER Program Office.
+
+2.3 Prerequisites for Witness Testing
+Before the witness test can be scheduled and performed, all Section 5 
+(Telemetry Provisioning) items must be marked 'Pass' in the commissioning 
+checklist, and the SOC must have confirmed live, continuous telemetry receipt.

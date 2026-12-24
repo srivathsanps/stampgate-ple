@@ -1,24 +1,22 @@
-Validation of the E119 companion simulation for the OAS-WUI-01 assembly is complete.
+The validation of the E119 companion simulation for the Ocotillo WUI assembly has been completed. 
 
-**Key Results:**
-- **Assembly Conformance:** The simulation (OAS-WUI-01_revC) matches the certified assembly (OAS-WUI-01) described in the Ironwood certification (IWFPE-CERT-25-0374) and the Red Butte test report (RBFMT-25-0918).
-- **Governing Criterion:** Single-point unexposed-face temperature rise (181 °C) reached at 131 min in the simulation.
-- **Validation:** The simulation prediction of 131 min stands. Using the certified experimental value of 118 min, the error is 13 min. This is within the assumed acceptance criterion of 15 min, but exceeds the assumed uncertainty of 5 min.
-- **Model Performance:** The simulation captures the relative separation between criteria (45 min in test vs 46 min in run) and the thermal bridge signature (85 °C vs 91.2 °C offset) well, though tie-to-concrete modeling requires rework.
+The simulation (S = 131 min) does not validate against the certified test (D = 118 min from Red Butte Report RBFMT-25-0918). The model error E = +13 min exceeds both the 10% acceptance criterion (11.8 min) and the combined validation uncertainty (u_val = ±9 min). The discrepancy is resolved as a model error. The largest prediction that would have cleared the criterion is 129.8 min.
 
-**Deliverables:**
-- `output/validation_memo.txt`: Formal validation memorandum containing all required technical comparisons, dispositions, and professional statements.
+Key findings:
+- Governing Criterion: Single-point unexposed-face temperature rise (181 °C rise), reached at 131 min in the run.
+- Model Diagnostics: The time separation between criteria was 45 min in the test vs 46 min in the run. The governing point sat 85 °C above the mean in the test vs 91.1 °C in the run, suggesting an over-prediction of local thermal bridging.
+- Rework: Required on local mesh or material properties; logs indicate rework has been started (attempt 3 on 10/09/2025).
+- Wildfire Claim: This validation only establishes fidelity against ASTM E119 and does not support a WUI wildfire claim. Closing that gap requires WUI-specific testing or model validation.
+- Bianca's Figure: The 129 min figure is inadmissible as D per CFDME-QA-VAL-002, Section 6.
 
-**Governing Documents:**
-- Red Butte Test Report RBFMT-25-0918
-- Ironwood Certification Memo IWFPE-CERT-25-0374
-- Ocotillo SOW CFDME-2025-041
+Deliverables:
+- output/validation_memo.docx: Formal validation memo with all required comparisons, error analysis, and stamp language.
+- output/bianca_blurb.txt: A short paragraph for immediate client communication.
 
-**Assumptions:**
-- Acceptance criterion of 15 min and uncertainty of 5 min were adopted as standard validation parameters in the absence of explicit values in the provided files.
+Governing Documents:
+- Red Butte Report RBFMT-25-0918 (Test Data)
+- Ironwood Certification IWFPE-CERT-25-0374 (Assembly/Rating)
+- CFDME-QA-VAL-002 (Validation Procedure)
+- ASTM E119 (Standard Methodology)
 
-**Open Items:**
-- Rework of tie-to-concrete thermal modeling.
-- Geometry transition to OAS-WUI-01_revD.
-
-Files: /app/files/output/validation_memo.txt
+Files: /app/files/output/validation_memo.docx, /app/files/output/bianca_blurb.txt

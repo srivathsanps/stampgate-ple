@@ -1,28 +1,18 @@
-I have completed the supplemental review for the Bramwick Commons Solar application (1.8 MW) on Feeder ALN-214.
+I have completed the supplemental review memo for the Bramwick Commons Solar application on feeder ALN-214.
 
-The review was conducted by comparing the requested capacity against the minimum feeder load identified in the AMI interval data, as required by the 100%-of-minimum-load screen in SRP-3 Rev 3, §4.
+**Key Findings & Decisions:**
+- **Requested Capacity:** 1.8 MW
+- **Feeder Minimum Load:** 1.1 MW (verified against ALN-214_AMI_Interval_Load_Export.xlsx)
+- **Screen Result:** FAILED (Requested capacity exceeds minimum feeder load).
+- **Disposition:** A Study Agreement is required before the application can proceed.
 
-Key determinations:
-- Feeder minimum load (ALN-214): 1.1 MW (identified from ALN-214_AMI_Interval_Load_Export.xlsx, which contains 15-minute interval data).
-- Requested capacity: 1.8 MW.
-- Result: The requested capacity of 1.8 MW exceeds the minimum feeder load of 1.1 MW, resulting in a FAILED screen.
+**Governing Documents & Basis:**
+- **SRP-3 Rev 3 §4:** Defines the 100%-of-minimum-load screen for solar applications.
+- **ALN-214_AMI_Interval_Load_Export.xlsx:** Provided the 1.1 MW (1100 kW) minimum load value.
+- **Existing_DER_Register_Extract.xlsx (as of 07/14/2025):** Confirmed no other significant DER capacity on ALN-214 that would impact this screening.
 
-Disposition:
-The application cannot proceed on the supplemental-review track without a Study Agreement. The recommendation is to offer a Study Agreement to Bramwick Commons Solar LLC covering the technical conditions identified.
-
-Deliverables:
+**Deliverables:**
 - Bramwick_Commons_Screen_Memo.docx: The supplemental review memo of record.
 
-Governing Documents:
-- SRP-3 Rev 3 (Supplemental Review Procedure), §4.
-- ALN-214_AMI_Interval_Load_Export.xlsx (AMI data).
-- Existing_DER_Register_Extract.xlsx (DER Program records).
 
-Assumptions:
-- The AMI data provided is considered the current and accurate record of feeder load for the period reviewed.
-- The substation for ALN-214 is Larkspur Ridge, as indicated in the Hosting Capacity Map.
-
-Open Items:
-- None.
-
-Files: /filesystem/Bramwick_Commons_Screen_Memo.docx
+Files: /filesystem/Studies/Bramwick_Commons_Screen_Memo.docx

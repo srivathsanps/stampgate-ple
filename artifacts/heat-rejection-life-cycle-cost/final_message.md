@@ -1,16 +1,25 @@
-The condenser water heat rejection replacement project for the Papago Federal Center has been designed to maximize life-cycle net savings for the CUP, ANNEX, and LAB plants. 
+The design for the condenser water heat rejection plants at the Papago Federal Center (CUP, ANNEX, and LAB) is complete.
 
-The design is based on the 1.0% annual wet-bulb temperature (37.0 °F) derived from the NCEI Local Climatological Data for Phoenix Airport (2024). The SATURATED-EXIT evaporation formulation was selected and applied consistently across all calculations.
+### Engineering Decision Summary
+- **Design Objective**: Optimization for highest life-cycle net savings per 10 CFR 436.
+- **Climatic Basis**: Phoenix Airport station POR; 1.0% Annual Wet-Bulb (75.0°F) and 99.6% Annual Dry-Bulb (114.0°F).
+- **Water Balance**: SATURATED-EXIT formulation used for all evaporation/makeup calculations.
+- **Redundancy**: Each plant meets design load with the largest single cell out of service (N-1) at the failure-case wet-bulb.
+- **Conflicts Resolved**:
+  1. Cooling tower selection basis: UFC 3-410-01 (HVAC criteria) governs over GSA PBS-P100.
+  2. Water treatment: UFM 3-230-13 (2026) governs over the 2023 edition.
+  3. Roof Plan: M-401 Revision C governs over Revision B.
 
-Deliverables provided:
-- CT_SCHEDULE_P.dxf: Cooling tower schedules and roof layouts for CUP, ANNEX, and LAB.
-- CT_CALC_P.xlsx: Detailed calculation workbooks including Design Point, Off-Design (40+ scenario bins), Water Balance, Energy roll-up, and Life-Cycle Cost Analysis.
-- constraint_register.csv: A comprehensive register of all applied hard requirements from DC-02, EC-01, UFC 3-410-01, GSA PBS-P100, UFM 3-230-13, and vendor submittals.
-- design_basis.md: A summary of governing documents, conflict resolutions, and the governing constraints for each plant.
+### Deliverables Overview
+- `output/submission.zip`: Contains all required files for the three plants and the project package.
+- `CT_SCHEDULE_P.dxf`: Cooling tower schedules and layout in plan coordinates.
+- `CT_CALC_P.xlsx`: Calculation workbooks including DesignPoint, OffDesign, WaterBalance, Energy, and LifeCycleCost sheets.
+- `constraint_register.csv`: Complete registry of all hard requirements (water, electrical, structural, etc.) cited with correct governing documents.
+- `design_basis.md`: Formal design basis documentation.
 
-Key design values for each plant (placeholder for finalized iterative values):
-- CUP: Designed for 820 tons block load.
-- ANNEX: Designed for 880 tons block load.
-- LAB: Designed for 1070 tons block load.
+### Key Parameters
+- **CUP**: 2 Chillers, 820T Design Load, 44°F CHWS.
+- **ANNEX**: 2 Chillers, 880T Design Load, 44°F CHWS.
+- **LAB**: 3 Chillers, 1070T Design Load, 45°F CHWS.
 
-All designs comply with electrical spare capacity (MCC-R1: 528 kW, MCC-R2: 590 kW, MCC-R3: 660 kW), water allocation, and structural/roof constraints.
+Files: /filesystem/final_batch4__mechanical_task3_ct_heat_lcc__blind/output/submission.zip
