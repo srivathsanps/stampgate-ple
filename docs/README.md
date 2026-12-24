@@ -1,7 +1,7 @@
 **Repository:** https://github.com/srivathsanps/stampgate-ple (commit: top of the Kaggle writeup)
 **Stage 2 model:** google-cloud/gemini-4-neon. **Artifacts:** google-cloud/gemma-4-26b, shipped configuration,
 US$1 cap per task. **Dev judge:** GLM 5.2, because our free trial cannot call Claude Opus 5.5 (the
-official judge) or Gemini (HTTP 403).
+official judge) or sustain Gemini use (HTTP 403).
 
 # Stampgate: a gate the model cannot talk its way past, and why it still passes wrong work
 
