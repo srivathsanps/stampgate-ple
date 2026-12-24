@@ -1,18 +1,20 @@
-**Repository:** https://github.com/srivathsanps/stampgate-ple (commit named in the Kaggle writeup)
+**Repository:** https://github.com/srivathsanps/stampgate-ple (commit: top of the Kaggle writeup)
 **Stage 2 model:** google-cloud/gemini-4-neon. **Artifacts:** google-cloud/gemma-4-26b, shipped configuration,
-US$1 cap per task. **Dev judge:** GLM 5.2. Our Google Cloud free trial refuses Claude Opus 5.5 (the official
-judge) and sustained Gemini Neon use, so every dev number here is judged by GLM 5.2; the organisers re-score
-our artifacts.
+US$1 cap per task. **Dev judge:** GLM 5.2, because our free trial cannot call Claude Opus 5.5 (the
+official judge) or Gemini (HTTP 403).
 
-# Stampgate: take "done" away from the model, then measure what that buys
+# Stampgate: a gate the model cannot talk its way past, and why it still passes wrong work
 
-**Headline.** Stampgate is a harness in which the model cannot declare its own work finished: the harness
-runs the model's checks itself, refuses a hand-in that fails them, and gives the work to a checker that has
-not seen it. Measured with everything else held fixed on three models, these parts did not raise the dev
-score (GLM 5.2 −0.032 ± 0.019, Gemma 4 26B −0.011 ± 0.013, gpt-oss 120B −0.010 ± 0.008) and cost up to
-2.4 times as much per task. **The submitted harness therefore ships them switched off**, and this writeup
-is about why they failed: a check written by the model tests the model's own reading of the brief. The
-second lesson is about measurement: one configuration moved by up to 0.16 on one task between two runs.
+**Headline.** Engineering agents approve their own work: in the organisers' baseline, half of the lost points
+come from runs whose own validator had passed. Stampgate takes "done" away from the model: the harness runs the
+model's checks itself, refuses a hand-in that fails them, and gives the work to a checker that has not seen it.
+We then switched these parts off with everything else fixed. On three models they did not pay: full minus off
+was −0.032 ± 0.019 (GLM 5.2), −0.011 ± 0.013 (Gemma 4 26B) and −0.010 ± 0.008 (gpt-oss 120B), at up to 2.4
+times the cost, and on rubric-graded memos they lost on every model. The reason is the finding: **a check the
+model writes tests the model's own reading of the brief**, so with the gate on, 47% of the lost points still
+came from work that had passed every check. Even a plain file test at hand-in first cost points: it refused
+memos the grader reads, and the model's repairs destroyed them. We ship the lean loop with that test fixed
+(0.063; 0.060 without it, 0.047 before the fix).
 
 ## 1. What goes wrong
 
@@ -22,8 +24,7 @@ mean 0.491).
 ![Baseline failures](figures/baseline_failures.png)
 
 - **Self-approval (14 tasks, 53% of lost points).** The agent wrote a validator, it passed, the grader
-  disagreed. These runs scored 0.00 to 1.00 (mean 0.44). Both pipe-routing runs reported zero clashes and
-  scored 0.
+  disagreed. Both pipe-routing runs reported zero clashes and scored 0.
 - **No file (2 tasks, 14%).** One run optimised a foundation programme and never wrote the submission.
 - **Unreadable file (1 task, 4%).** A cable study shipped 383 formula cells with no computed value.
 
@@ -31,48 +32,44 @@ mean 0.491).
 
 ![Architecture](figures/architecture.png)
 
-In an engineering office, the person who did the calculation does not approve it. Stampgate copies that.
+In an engineering office, the person who did the calculation does not approve it. Stampgate copies that with
+three parts:
 
-**Ledger and gate** (`SG_GATE`). The engineer registers each requirement with its source, its value and a
-shell command that proves it on the delivered files. Only `finish` ends a job: the harness runs every
-check itself on a fresh copy of the declared files (each `.zip` unpacked, as a grader receives it), then
-again on an empty folder, where a check that still passes proves nothing and is refused. It also opens
-every file and refuses formulas without values, malformed CSV rows and missing names from the brief.
+- **Ledger and gate** (`SG_GATE`). The engineer registers each requirement with its source, its value and a
+  shell command that proves it on the delivered files. Only `finish` ends a job: the harness runs every check
+  on a fresh copy of the declared files (each `.zip` unpacked, as a grader receives it), then again on an empty
+  folder, where a check that still passes proves nothing and is refused.
+- **Blind checker** (`SG_CHECKER`). A fresh context gets the brief and the sources but not the deliverables,
+  locks its own findings, then compares; the engineer must answer each comment from the cited source.
+- **Ratchet** (`SG_RATCHET`). Every accepted version is saved; a later one that breaks a hard requirement is
+  replaced by the best saved one.
 
-**Blind checker** (`SG_CHECKER`). A fresh context gets the brief and the sources but not the deliverables,
-locks its own findings, then compares. The engineer must answer each comment from the cited source.
-
-**Ratchet** (`SG_RATCHET`). Every accepted version is saved; a later one that breaks a hard requirement is
-replaced by the best saved one.
-
-**What ships.** The three parts above are one setting each and ship off. What stays on: the brief's own
-folder (in 13 of 29 dev briefs it sits below the container's folder, and our first run lost a task by
-resolving against the wrong one), the hand-in file the brief names, declared before the model starts, a
-reader for office files, and a restart from the brief and the files on disk when the endpoint refuses a
-request.
+**What ships.** These three ship off. What stays on is plain code: the brief's own folder (in 13 of 29 dev briefs
+it sits below the container's; our first run wrote its hand-in where no grader looks), the hand-in file the
+brief names, declared up front, a reader for office, PDF and CAD files, a restart when the endpoint refuses a
+request, and the **hand-in check**: `finish` goes back (twice at most) while a declared file is missing, empty
+or unreadable to a grader.
 
 ## 3. One task next to a licensed engineer
 
-*Solar supplemental review.* A utility failed a 1.8 MW solar application on Screen D (100% of minimum
-load). The brief asks for the supplemental review memo. GLM 5.2, both configurations:
+*Solar supplemental review.* A utility must decide whether a 1.8 MW solar plant may connect to its grid. Its
+procedure runs five screening tests (A to E); the plant failed Screen D, which compares its output with the
+feeder's minimum load. The brief asks for the review memo. GLM 5.2, both configurations:
 
 | Step | Licensed engineer | Stampgate | Held up? |
 |---|---|---|---|
-| Governing documents | Procedure SRP-3 Rev 3, superseded editions set aside | Read the old memo, SRP-3, queue reports and meter export first | Yes |
+| Governing documents | Procedure SRP-3 Rev 3, superseded editions set aside | Read the old memo, SRP-3, queue reports, meter export first | Yes |
 | The disputed number | Recompute Screen D as §4 defines it | Daytime minimum 2,400 kW from 8,760 intervals; the old 1,100 kW is the overnight minimum §4 excludes | Yes |
 | The other screens | Re-run all five; a screen the record cannot decide is inconclusive | Full: no determination for A, B, C, E. Off: listed what each lacked, then called them "not failing" | No |
 | The call | SRP-3 §2: inconclusive goes to a study agreement | Full: "return to applicant". Off: "advance without study agreement" | No |
 | Second engineer | Reviews the call | Blind checker: 13 facts from the sources, no defect | No |
 
-The full run scored 16 of 77 rubric points, the off run 28. Forty points rest on one procedural reading:
-what the standard does with a screen the record cannot decide. The gate could not help: 9 of the 11
-ledger checks tested that the memo states the engineer's own conclusions; 2 recomputed the meter data. A
-check can prove a number; it cannot prove a decision. The checker, the same model in a fresh context,
-shared the narrow reading.
-
-We were tempted to add "treat missing records as inconclusive" to the prompt. Across the 14 rubric tasks,
-items about missing records carry 3% of the weight (39% in this one), so we left it out: it would have been
-tuning to one task.
+The full run scored 16 of 77 rubric points, the off run 28. Forty points rest on one procedural reading: what
+the standard does with a screen the record cannot decide. The gate could not help: 9 of the 11 ledger checks
+tested that the memo states the engineer's own conclusions; 2 recomputed the meter data. A check can prove a
+number, not a decision, and the checker, the same model in a fresh context, shared the narrow reading. We did
+not prompt "treat missing records as inconclusive": such items carry 3% of the rubric weight across the 14
+rubric tasks (39% here), so it would be tuning to one task.
 
 ## 4. What each part is worth
 
@@ -82,7 +79,7 @@ tuning to one task.
 | Gemma 4 26B (US$1) | 29 × 1 | 0.064 | 0.053 | −0.011 ± 0.013 | 0.28 / 0.67 |
 | gpt-oss 120B (US$1) | 29 × 1 | 0.021 | 0.011 | −0.010 ± 0.008 | 0.05 / 0.11 |
 
-We could afford one switch-off per model, not one per part, so the counters show what each part did:
+One switch-off per model was all we could afford, so counters show what each part did:
 
 | Per task, full harness | GLM 5.2 | Gemma 4 26B | gpt-oss 120B |
 |---|---|---|---|
@@ -92,25 +89,32 @@ We could afford one switch-off per model, not one per part, so the counters show
 | Saved version restored | 0 | 0 | 0 |
 | Called `finish` within its share of the budget | 2 of 6 (round 2) | 19 of 29 | 3 of 29 |
 
-**What failed, and what we changed.** The first full harness lost to its ablation on GLM (0.229 against
-0.262). The counters showed why: the checker started on unfinished work and spent what the engineer
-needed (one task shipped a half-done file, 0.114), and in three tasks it ran out before comparing. We let
-it check only handed-in work, paced it, and passed uncompared findings to the engineer. The rerun fixed
-the half-done file (0.269) but not the gap: 0.242 against 0.274.
+**The last guard, and what it taught us.** With the gate off, 3 of 29 Gemma runs called `finish` with no file
+on disk and were accepted, and the prompt still described the tools that were off (Gemma called them 53
+times). We kept the gate's file test alone as a hand-in check and rewrote the prompt. That lost: 0.047 against
+0.064 (−0.017 ± 0.011). Of 16 refused hand-ins, 8 were memos saved as plain text under a `.docx` name. The
+grader reads such files (four off-run memos were judged at 5,300 to 41,800 characters), but told its file was
+unreadable, Gemma rebuilt it by hand: a 5,448-character memo became a two-line `.docx` pointing to a "text
+version". Those 8 tasks fell by 0.065; the other 8 refusals (missing files, CSV and DXF a script cannot
+parse) gained 0.017. **A refusal is worth only the repair it triggers**, so the test now reads such a file as
+text, as the grader does. On one commit, with the test and without: 0.063 against 0.060 (+0.002 ± 0.009)
+for US$0.23 against 0.22 per task. It refused 9 hand-ins (5 missing or empty, 4 unreadable, none plain
+text), and those tasks ended where they did without it (−0.007): a safety net that now costs nothing, not a
+gain. The new prompt alone moved the score by −0.003 ± 0.011 and the cost from US$0.28 to 0.22.
 
-**Noise.** Between the two GLM rounds the same configuration moved by 0.16 (solar, off), 0.08 (footing) and
-0.07 (roof deck). With six tasks the standard error of a difference is about 0.02 to 0.03, as large as any
-effect we measured.
+**Noise.** Between rounds one GLM configuration moved by up to 0.16 on a task; over six tasks a standard error
+is 0.02 to 0.03, as large as any effect.
 
 ## 5. Across models
 
-**Nothing helped every model; nothing helped one.** The reasons differ, and the counters show them.
-GLM 5.2 mostly passed its own checks (0.75 refusals, 0.5 defects per task), so its work barely changed.
-Gemma 4 26B was refused 2.9 times and given 1.6 defects per task: its work changed and its score did not,
-because the fixes answered checks it had written about its own reading. gpt-oss 120B seldom reached the
-gate: it ended 22 of 29 off runs and 26 of 29 full runs without calling `finish`, answering in prose after
-about 23 tool calls and two minutes. A harness built on a `finish` tool helps only a model that uses tools
-as designed.
+**One effect holds on every model: on memos graded by a rubric, the full harness loses** (Gemma −0.031 ± 0.024
+over 14 pairs, gpt-oss −0.021 ± 0.016 over 14, GLM −0.032 ± 0.042 over 4; pooled −0.027 ± 0.014). On files
+graded by scripts it is neutral (Gemma +0.009 ± 0.009, gpt-oss 0.000, GLM −0.032 ± 0.022 over 8). A check
+proves a number in a file; it cannot prove the decision in a memo.
+
+What differs between models is how often the gate had anything to test. GLM 5.2 mostly passed its own checks.
+Gemma 4 26B was refused most: its work changed and its score did not. gpt-oss 120B usually stopped within about
+23 calls and two minutes (22 of 29 off runs never called `finish`), so the gate seldom saw a hand-in.
 
 | Off configuration | Score | US$/task | Tool calls | Input tokens (cached) | Output tokens | Minutes |
 |---|---|---|---|---|---|---|
@@ -118,36 +122,35 @@ as designed.
 | Gemma 4 26B | 0.064 | 0.28 | 46 | 1.9 M (8%) | 31 k | 17 |
 | gpt-oss 120B | 0.021 | 0.05 | 23 | 0.5 M (21%) | 21 k | 2 |
 
-Model choice moved the score far more than any setting: on the six tasks all three ran, GLM scored 0.23 to
-0.27 across its four runs, Gemma 0.03 to 0.07, gpt-oss 0.02 to 0.03. GLM costs 13 times what Gemma does per
-task although 98% of its input is served from cache, because it reads ten times as much; 92% of Gemma's
-input was fresh.
+Model choice moved the score far more than any setting: on the six tasks all three ran, GLM scored 0.23 to 0.27
+in four runs, Gemma 0.03 to 0.07, gpt-oss 0.02 to 0.03. GLM costs 13 times Gemma per task, 98% cached, because
+it reads ten times as much.
 
 ## 6. Score against cost
 
 ![Score against cost](https://raw.githubusercontent.com/srivathsanps/stampgate-ple/figures/score_cost.png)
 
 Gemma 4 26B, full harness, at three caps, over the 28 tasks every run finished (one GitHub runner was lost):
-US$0.25 → 0.038 (US$0.23 spent per task), US$1 → 0.054 (US$0.66), US$3 → 0.058 (US$1.24). The step from
-US$1 to US$3 is +0.004 ± 0.014 for twice the spend: the curve is **flat from about US$0.66 per task**. The
-off configuration reaches 0.062 for US$0.29, left of the whole curve, which is why it ships.
+US$0.25 → 0.038 (US$0.23 spent per task), US$1 → 0.054 (US$0.66), US$3 → 0.058 (US$1.24). The step from US$1
+to US$3 is +0.004 ± 0.014 for twice the spend: the curve is **flat from about US$0.66 per task**. The shipped
+configuration scores 0.064 on these tasks for US$0.24, left of the whole curve: that is why it ships.
 
-**Headroom.** Taking the best of the four Gemma runs task by task gives 0.091, so about 0.03 is available
-from choosing between runs, but choosing needs a grader the harness does not have. The large headroom is
-the model. If Neon reads like GLM 5.2 (18 M input tokens, 98% cached, 170 k output), a task costs about
-US$6 at Neon's prices, well inside the US$45 cap.
+**Headroom.** The best of the four Gemma runs, task by task, gives 0.091, but choosing between runs needs a
+grader the harness lacks. The large headroom is the model: on the public leaderboard, Gemini 4 Neon with the
+organisers' sample harnesses scores 0.54 to 0.60 on these tasks. Reading like GLM 5.2 (18 M input tokens, 98%
+cached), it would cost about US$6 a task.
 
 ## 7. Where our runs lose points, and limits
 
 ![Failure breakdown](https://raw.githubusercontent.com/srivathsanps/stampgate-ple/figures/failures.png)
 
-In the Gemma full run, 47% of the lost points come from 14 tasks where every check the model wrote passed
-at hand-in: the baseline's self-approval (53%), now with checks the harness ran instead of a validator the
-model claimed. 35% come from 10 tasks that never called `finish` before their share of the budget ran out,
-18% from 5 tasks handed in after the gate's fourth refusal with checks still failing. The gate moved the
-failure from "claims it passed" to "proved it passed", and the proof tests the model's reading.
+(a) In the shipped run, 46% of the lost points are memos that missed expert items, 33% files the script checks
+gave 0, 17% partial credit and 4% the one run with no file. (b) In the full run, 47% came from work that passed
+every check the model wrote (the baseline's self-approval, 53%, now with checks the harness ran), 35% from runs
+that never called `finish`, 18% from hand-ins after the gate's fourth refusal. The gate moved the failure from "claims it passed" to "proved it passed", and the proof tests the model's reading.
 
-Limits. The checker is the same model as the engineer. Every dev number is judged by GLM 5.2, not the
-official judge. We could not run Neon beyond the kit's smoke and MCP tests on our free trial. The artifact
-run set the model to Gemma and the cap to US$1 through `submission.yaml`; the committed file declares Neon
-and US$45, the only difference between the harness that made the artifacts and the one submitted.
+Limits. The checker is the same model as the engineer. Gemini 4 Neon passes the kit's smoke, MCP and cancel
+tests, but our trial refused a six-task Neon dev run (HTTP 403), so we report no Neon dev score. The kit flags
+an RSA key in four artifacts: it sits in the Wiki.js database dump the task's own application ships. The
+artifact run set the model to Gemma and the cap to US$1 through `submission.yaml`; the committed file declares
+Neon and US$45, its only difference from the harness that made the artifacts.

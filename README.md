@@ -23,7 +23,7 @@ they ended without writing any file.
 | Failure | Answer | Ships |
 |---|---|---|
 | The turn ends, the work is not done | Only `finish` ends a job | on |
-| The file is missing, empty or cannot be opened | `finish` goes back while a declared file is missing or broken, inside archives too | on (`SG_HANDIN`) |
+| The file is missing, empty or cannot be opened | `finish` goes back while a declared file is missing or broken, inside archives too; text saved under an office name is read as text, as a grader reads it | on (`SG_HANDIN`) |
 | Workbooks with formulas but no values | The same hand-in check opens every workbook | on |
 | The hand-in lands in the wrong folder | Paths resolve against the folder the brief names; its hand-in file is declared first | on |
 | The model endpoint refuses a request mid-task | The conversation restarts from the brief and the files | on |
@@ -71,7 +71,8 @@ and cost 2 to 2.4 times as much per task on the two smaller models
 ([`docs/README.md`](docs/README.md), section 4). What stays on: the brief's own
 folder and pinned hand-in file, the hand-in check (the gate's file test alone,
 two refusals at most), the file reader, and restarts after a refused model
-request.
+request. On Gemma 4 26B the hand-in check scored 0.063 against 0.060 without it:
+a safety net that costs nothing, not a gain (section 4).
 
 `SG_GATE=1`, `SG_CHECKER=1` and `SG_RATCHET=1` switch the parts back on;
 `SG_HANDIN=0` lets `finish` through unopened; `SG_IMPROVE=0` removes the
