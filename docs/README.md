@@ -44,8 +44,8 @@ three parts:
 - **Ratchet** (`SG_RATCHET`). Every accepted version is saved; a later one that breaks a hard requirement is
   replaced by the best saved one.
 
-**What ships.** These three ship off. What stays on is plain code: the brief's own folder (in 13 of 29 dev briefs
-it sits below the container's; our first run wrote its hand-in where no grader looks), the hand-in file the
+**What ships.** These three ship off. What stays on is plain code: the brief's own folder (13 of 29 dev briefs
+put it below the container's), the hand-in file the
 brief names, declared up front, a reader for office, PDF and CAD files, a restart when the endpoint refuses a
 request, and the **hand-in check**: `finish` goes back (twice at most) while a declared file is missing, empty
 or unreadable to a grader.
@@ -58,7 +58,6 @@ feeder's minimum load. The brief asks for the review memo. GLM 5.2, both configu
 
 | Step | Licensed engineer | Stampgate | Held up? |
 |---|---|---|---|
-| Governing documents | Procedure SRP-3 Rev 3, superseded editions set aside | Read the old memo, SRP-3, queue reports, meter export first | Yes |
 | The disputed number | Recompute Screen D as §4 defines it | Daytime minimum 2,400 kW from 8,760 intervals; the old 1,100 kW is the overnight minimum §4 excludes | Yes |
 | The other screens | Re-run all five; a screen the record cannot decide is inconclusive | Full: no determination for A, B, C, E. Off: listed what each lacked, then called them "not failing" | No |
 | The call | SRP-3 §2: inconclusive goes to a study agreement | Full: "return to applicant". Off: "advance without study agreement" | No |
@@ -102,19 +101,22 @@ for US$0.23 against 0.22 per task. It refused 9 hand-ins (5 missing or empty, 4 
 text), and those tasks ended where they did without it (−0.007): a safety net that now costs nothing, not a
 gain. The new prompt alone moved the score by −0.003 ± 0.011 and the cost from US$0.28 to 0.22.
 
-**Noise.** Between rounds one GLM configuration moved by up to 0.16 on a task; over six tasks a standard error
-is 0.02 to 0.03, as large as any effect.
+**Why the checker agreed, and how we cut.** The blind checker is a second reading of the brief by the same model,
+and it mostly agreed (0.5 defects per task on GLM 5.2). VeriHarness (arXiv 2610.00972) finds same-model verification
+pays where rollouts disagree, and that consensus hides errors; the solar memo is that consensus. We cut by the rule
+RRSI (arXiv 2609.24972) automates: a part stays only if its gain clears the run-to-run noise (a standard error of
+0.02 to 0.03 over six tasks) and pays for its tokens. Our next test follows: two rollouts, checked only where they
+disagree.
 
 ## 5. Across models
 
 **One effect holds on every model: on memos graded by a rubric, the full harness loses** (Gemma −0.031 ± 0.024
 over 14 pairs, gpt-oss −0.021 ± 0.016 over 14, GLM −0.032 ± 0.042 over 4; pooled −0.027 ± 0.014). On files
-graded by scripts it is neutral (Gemma +0.009 ± 0.009, gpt-oss 0.000, GLM −0.032 ± 0.022 over 8). A check
-proves a number in a file; it cannot prove the decision in a memo.
+graded by scripts it is neutral (Gemma +0.009 ± 0.009, gpt-oss 0.000, GLM −0.032 ± 0.022 over 8).
 
-What differs between models is how often the gate had anything to test. GLM 5.2 mostly passed its own checks.
-Gemma 4 26B was refused most: its work changed and its score did not. gpt-oss 120B usually stopped within about
-23 calls and two minutes (22 of 29 off runs never called `finish`), so the gate seldom saw a hand-in.
+The gate's work differs by model: GLM 5.2 mostly passed its own checks; Gemma 4 26B was refused most, and its work
+changed while its score did not; gpt-oss 120B usually stopped within about 23 calls and two minutes (22 of 29 off
+runs never called `finish`).
 
 | Off configuration | Score | US$/task | Tool calls | Input tokens (cached) | Output tokens | Minutes |
 |---|---|---|---|---|---|---|
@@ -130,13 +132,13 @@ it reads ten times as much.
 
 ![Score against cost](https://raw.githubusercontent.com/srivathsanps/stampgate-ple/figures/score_cost.png)
 
-Gemma 4 26B, full harness, at three caps, over the 28 tasks every run finished (one GitHub runner was lost):
+Gemma 4 26B, full harness, at three caps, over 28 tasks (one GitHub runner was lost):
 US$0.25 → 0.038 (US$0.23 spent per task), US$1 → 0.054 (US$0.66), US$3 → 0.058 (US$1.24). The step from US$1
 to US$3 is +0.004 ± 0.014 for twice the spend: the curve is **flat from about US$0.66 per task**. The shipped
 configuration scores 0.064 on these tasks for US$0.24, left of the whole curve: that is why it ships.
 
 **Headroom.** The best of the four Gemma runs, task by task, gives 0.091, but choosing between runs needs a
-grader the harness lacks. The large headroom is the model: on the public leaderboard, Gemini 4 Neon with the
+grader the harness lacks, or ten rollouts a task to compare (VeriHarness). The large headroom is the model: on the public leaderboard, Gemini 4 Neon with the
 organisers' sample harnesses scores 0.54 to 0.60 on these tasks. Reading like GLM 5.2 (18 M input tokens, 98%
 cached), it would cost about US$6 a task.
 
@@ -149,7 +151,7 @@ gave 0, 17% partial credit and 4% the one run with no file. (b) In the full run,
 every check the model wrote (the baseline's self-approval, 53%, now with checks the harness ran), 35% from runs
 that never called `finish`, 18% from hand-ins after the gate's fourth refusal. The gate moved the failure from "claims it passed" to "proved it passed", and the proof tests the model's reading.
 
-Limits. The checker is the same model as the engineer. Gemini 4 Neon passes the kit's smoke, MCP and cancel
+Limits. Gemini 4 Neon passes the kit's smoke, MCP and cancel
 tests, but our trial refused a six-task Neon dev run (HTTP 403), so we report no Neon dev score. The kit flags
 an RSA key in four artifacts: it sits in the Wiki.js database dump the task's own application ships. The
 artifact run set the model to Gemma and the cap to US$1 through `submission.yaml`; the committed file declares
